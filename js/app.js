@@ -246,6 +246,12 @@ function renderBanners() {
   if (S.updateReady) b.push(`<div class="notice info"><b>يتوفر تحديث جديد لفلوسي.</b> بياناتك لن تتأثر.<div class="actions"><button class="btn primary small" data-action="apply-update">تحديث الآن</button></div></div>`);
   if (S.migratedFrom && !Store.lsGet('folosi_v3_migrated_notice')) b.push(`<div class="notice info">تم تحديث فلوسي إلى الإصدار ${C.APP_VERSION} ونقل بياناتك كما هي، مع حفظ نسخة أمان من بياناتك السابقة على الجهاز.${S.migratedFrom === 1 ? ' رصيد الإصدار الأول موجود في حساب «رصيد النسخة السابقة (غير موزع)».' : ''}<div class="actions"><button class="btn small" data-action="dismiss-migration">حسنًا</button></div></div>`);
   if (S.recoveredNeedsPin) b.push(`<div class="notice">فتحت التطبيق بمفتاح الاسترداد. عيّن رمزًا جديدًا الآن.<div class="actions"><button class="btn small primary" data-action="change-secret">تعيين رمز جديد</button></div></div>`);
+  // تذكير النسخة الخارجية: البيانات على هذا الجهاز فقط — بدون نسخة خارجية تضيع لو ضاع الجوال
+  if (S.view === 'home' && S.data && !C.isEmpty(S.data)) {
+    const last = [Store.lsGet('folosi_last_export'), S.drive?.lastBackupAt].filter(Boolean).map(Date.parse).sort().pop() || 0;
+    const snooze = Date.parse(Store.lsGet('folosi_backup_snooze') || 0) || 0, days = (Date.now() - last) / 864e5;
+    if (days > 7 && Date.now() > snooze && S.data.transactions.length >= 5) b.push(`<div class="notice" id="backupNag"><b>${last ? `آخر نسخة خارج الجهاز قبل ${Math.floor(days)} يوم.` : 'ما عندك نسخة احتياطية خارج هذا الجهاز.'}</b> لو ضاع الجوال أو انمسح التطبيق تضيع بياناتك. احفظ نسخة مشفرة في iCloud أو الملفات.<div class="actions"><button class="btn primary small" data-action="export-enc">احفظ نسخة الآن</button><button class="btn small" data-action="backup-snooze">ذكّرني بعدين</button></div></div>`);
+  }
   if (S.drivePending && Drive.configured() && S.view === 'home') b.push(`<div class="notice info">النسخ التلقائي إلى Google Drive متوقف حتى تجدد الاتصال (الجلسة تنتهي بعد ساعة أو عند إغلاق التطبيق).<div class="actions"><button class="btn small primary" data-action="drive-backup">تجديد ونسخ الآن</button></div></div>`);
   $('banners').innerHTML = b.join('');
 }
@@ -460,7 +466,7 @@ function openTxDetail(id) {
       ${linkInfo ? `<li class="item"><div class="body"><div class="sub">ارتباط</div><div class="title">${linkInfo}${t.excludeFromReports ? ' · لا تُحتسب دخلًا أو مصروفًا' : ''}</div></div></li>` : ''}
     </ul>
     ${CTX.attachList ? CTX.attachList('tx', t.id) : ''}
-    <div class="actions">${t.link ? '' : `<button class="btn primary" data-action="edit-tx" data-id="${esc(t.id)}">تعديل</button>`}${t.link && ASSET_LINK[t.link.kind] ? '' : `<button class="btn ghost-danger" data-action="del-tx" data-id="${esc(t.id)}">حذف</button>`}</div>`);
+    <div class="actions">${t.link ? '' : `<button class="btn primary" data-action="edit-tx" data-id="${esc(t.id)}">تعديل</button>`}${t.link || t.origCurrency ? '' : `<button class="btn" data-action="st-split" data-id="${esc(t.id)}">تقسيم على تصنيفات</button>`}${t.link && ASSET_LINK[t.link.kind] ? '' : `<button class="btn ghost-danger" data-action="del-tx" data-id="${esc(t.id)}">حذف</button>`}</div>`);
 }
 async function deleteTx(id) {
   const t = S.data.transactions.find((x) => x.id === id); if (!t) return;
@@ -980,17 +986,18 @@ function renderSettings() {
   const autoLock = d.settings.autoLock ?? 5;
   const dr = S.drive;
   $('v-settings').innerHTML = `${head('الإعدادات')}
-    <div class="card"><h3>المظهر</h3><label for="themeSel">طريقة العرض</label><select id="themeSel"><option value="system">تلقائي — حسب الجهاز</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
+    <nav class="set-nav" aria-label="أقسام الإعدادات">${[['set-look', 'المظهر'], ['set-cur', 'العملة'], ['set-lock', 'القفل'], ['set-backup', 'النسخ'], ['set-adv', 'متقدم']].map(([i, l]) => `<button class="set-chip" data-jump="${i}">${l}</button>`).join('')}</nav>
+    <div class="card" id="set-look"><h3>المظهر</h3><label for="themeSel">طريقة العرض</label><select id="themeSel"><option value="system">تلقائي — حسب الجهاز</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
       <div class="actions"><button class="btn small" data-action="home-style">واجهة الرئيسية</button><button class="btn small" data-action="edit-shortcuts">تخصيص الاختصارات</button><button class="btn small" data-action="categories">إدارة التصنيفات</button></div></div>
 
-    <div class="card"><h3>العملة وأسعار الصرف</h3><label for="curSel">عملة العرض الأساسية</label><select id="curSel">${currencyOptions(cur)}</select>
+    <div class="card" id="set-cur"><h3>العملة وأسعار الصرف</h3><label for="curSel">عملة العرض الأساسية</label><select id="curSel">${currencyOptions(cur)}</select>
       <p class="hint">تُعرض الإجماليات والتقارير بهذه العملة. كل عملية تحتفظ بمبلغها وعملتها الأصليين.</p>
       <p class="muted" style="font-size:14px">${S.rates.fetchedAt ? `المصدر: <a href="${esc(FX.SOURCE_LINKS[S.rates.source] || '#')}" target="_blank" rel="noopener noreferrer">${esc(S.rates.sourceName)}</a><br>نشر السعر: ${esc(S.rates.publishedAt ? dt(S.rates.publishedAt) : '—')} · آخر جلب: ${esc(dt(S.rates.fetchedAt))}` : 'لم تُجلب أسعار صرف بعد.'}</p>
       <div class="actions"><button class="btn small primary" data-nav-to="converter">محول العملات</button><button class="btn small" data-action="yer-markets">سعر الريال اليمني (صنعاء/عدن)</button><button class="btn small" data-action="refresh-rates">تحديث الأسعار الآن</button><button class="btn small" data-action="manual-rate" data-cur="${cur === 'YER' ? 'SAR' : 'YER'}">إدخال سعر يدوي</button></div>
       ${rateRows ? `<ul class="list" style="margin-top:8px">${rateRows}</ul>` : ''}
       <div class="notice" style="font-size:13px">سعر الريال اليمني يختلف كثيرًا بين الأسواق (صنعاء/عدن)، والمصادر الآلية قد تعرض سعرًا رسميًا لا يطابق السوق. يُنصح بإدخال السعر اليدوي الذي تتعامل به.</div></div>
 
-    <div class="card"><h3>القفل وحماية البيانات</h3>
+    <div class="card" id="set-lock"><h3>القفل وحماية البيانات</h3>
       ${lock ? `<p class="good" style="font-weight:500">مفعّل · بياناتك على هذا الجهاز مشفرة (AES-256)</p>
         <label for="lockGrace">عند مغادرة التطبيق أو إغلاقه</label><select id="lockGrace">${[[0, 'اقفل فورًا (موصى به)'], [1, 'بعد دقيقة'], [5, 'بعد 5 دقائق']].map(([v, l]) => `<option value="${v}"${(d.settings.lockGrace ?? 0) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <label for="autoLock">القفل التلقائي بعد عدم الاستخدام</label><select id="autoLock">${[[1, 'دقيقة'], [5, '5 دقائق'], [15, '15 دقيقة'], [60, 'ساعة']].map(([v, l]) => `<option value="${v}"${autoLock === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
@@ -1001,10 +1008,10 @@ function renderSettings() {
       : `<p class="muted">القفل غير مفعّل. عند التفعيل تُشفَّر بياناتك على الجهاز ولا تُفتح إلا برمزك${S.passkeyOK ? ' أو بـ Face ID' : ''}.</p><button class="btn primary" data-action="lock-on">تفعيل القفل والتشفير</button>`}
       <details style="margin-top:10px"><summary class="muted" style="font-size:14px">ما الفرق بين القفل والتشفير؟</summary><p class="muted" style="font-size:14px;line-height:1.8">شاشة القفل وحدها (التحقق من هويتك) تمنع من يمسك جوالك المفتوح من رؤية الأرقام، لكنها لا تحمي الملفات نفسها. التشفير يحوّل البيانات المحفوظة إلى نص غير مقروء بدون المفتاح. في فلوسي يُشتق المفتاح من رمزك عبر PBKDF2 (600 ألف تكرار) أو من Face ID عبر مفتاح مرور (Passkey/PRF)، ولا يُحفظ الرمز نفسه.<br>• الرمز من 6 أرقام يحمي من المتطفل العادي، لكن من ينسخ ملفات المتصفح بأدوات متخصصة قد يجربه حاسوبيًا؛ كلمة مرور طويلة أقوى بكثير.<br>• نسيت الرمز؟ استخدم مفتاح الاسترداد. بدونه ودون نسخة احتياطية لا يمكن استعادة البيانات — لا أحد يملك مفتاحًا خلفيًا.</p></details></div>
 
-    <div class="card"><h3>سلامة البيانات وسجل التعديلات</h3><p class="muted" style="font-size:14px">يفحص الحسابات والديون والدفعات بحثًا عن أخطاء قد تجعل الرصيد غير صحيح (سداد مكرر، حركات يتيمة، أرصدة سالبة…). الفحص للقراءة فقط ولا يغيّر شيئًا؛ أي إصلاح يتم بضغطة منك ويمكن التراجع عنه.</p>
+    <div class="card" id="set-adv"><h3>سلامة البيانات وسجل التعديلات</h3><p class="muted" style="font-size:14px">يفحص الحسابات والديون والدفعات بحثًا عن أخطاء قد تجعل الرصيد غير صحيح (سداد مكرر، حركات يتيمة، أرصدة سالبة…). الفحص للقراءة فقط ولا يغيّر شيئًا؛ أي إصلاح يتم بضغطة منك ويمكن التراجع عنه.</p>
       <div class="actions"><button class="btn small primary" data-action="diagnostics">سلامة البيانات</button><button class="btn small" data-action="audit">سجل التعديلات</button></div></div>
 
-    <div class="card"><h3>النسخ الاحتياطي</h3>
+    <div class="card" id="set-backup"><h3>النسخ الاحتياطي</h3>
       <p class="muted" style="font-size:14px">بياناتك محفوظة تلقائيًا على هذا الجهاز، لكن التخزين المحلي وحده لا يضمن عدم الفقد (ضياع الجوال، حذف التطبيق، مسح بيانات Safari). احتفظ بنسخة خارجية.</p>
       <div class="actions"><button class="btn primary small" data-action="export-enc">نسخة مشفرة (موصى به)</button><button class="btn small" data-action="export-json">نسخة JSON غير مشفرة</button><button class="btn small" data-action="export-csv">تصدير CSV</button></div>
       <div class="actions"><button class="btn small" data-action="backups">النسخ على الجهاز</button><label class="btn small" for="importFile" style="margin:0;color:var(--ink)">استعادة من ملف…</label></div><input id="importFile" type="file" accept=".json,application/json" class="sr-only">
@@ -1019,11 +1026,11 @@ function renderSettings() {
       : `<p class="muted" style="font-size:14px">ربط اختياري لحفظ نسخ مشفرة في مجلد «${Drive.FOLDER_NAME}» داخل Drive الخاص بك. فلوسي يرى فقط الملفات التي ينشئها هو، ولا يستطيع قراءة بقية ملفاتك.</p><button class="btn primary" data-action="drive-connect">ربط Google Drive</button>`}
       <p class="hint">الفصل لا يحذف بياناتك المحلية ولا النسخ الموجودة على Drive. يُحتفظ بآخر 30 نسخة، والأقدم تُنقل إلى سلة Drive.</p></div>` : ''}
 
-    <div class="card"><h3>التخزين والتحديثات</h3><p class="muted" style="font-size:14px" id="storageInfo">…</p>
+    <div class="card" id="set-store"><h3>التخزين والتحديثات</h3><p class="muted" style="font-size:14px" id="storageInfo">…</p>
       <p class="muted" style="font-size:14px">الإصدار ${C.APP_VERSION}</p><div class="actions"><button class="btn small" data-action="check-update">البحث عن تحديث</button></div>
       ${isIOS() && !standalone() ? `<div class="notice info" style="font-size:14px"><b>للتثبيت على الآيفون:</b> افتح الرابط في Safari ← زر المشاركة ← «إضافة إلى الشاشة الرئيسية». التطبيق المثبت يحتفظ ببياناته بشكل أفضل من تبويب Safari العادي.</div>` : ''}</div>
 
-    <div class="card"><h3>المساعدة والخصوصية</h3><p class="muted" style="font-size:14px">فلوسي لا يرسل بياناتك المالية لأي خادم، ولا يحتوي إعلانات أو أدوات تتبع.</p>
+    <div class="card" id="set-help"><h3>المساعدة والخصوصية</h3><p class="muted" style="font-size:14px">فلوسي لا يرسل بياناتك المالية لأي خادم، ولا يحتوي إعلانات أو أدوات تتبع.</p>
       <div class="actions"><a class="btn small" href="./privacy.html">سياسة الخصوصية</a><a class="btn small" href="https://github.com/basselmonaser-cloud/folosi/issues" target="_blank" rel="noopener noreferrer">الإبلاغ عن مشكلة</a><button class="btn small" data-action="copy-diag">نسخ معلومات الجهاز للدعم</button></div></div>
 
     <div class="card" style="border-color:var(--bad)"><h3 class="bad">حذف جميع بياناتي</h3><p class="muted" style="font-size:14px">يحذف كل البيانات المالية من هذا الجهاز. لا يحذف النسخ الموجودة على Google Drive أو الملفات التي نزّلتها.</p><button class="btn danger" data-action="wipe">حذف جميع بياناتي</button></div>`;
@@ -1132,7 +1139,13 @@ async function exportEncrypted() {
   // فحص سلامة قبل التنزيل: فك التشفير بنفس الكلمة ومطابقة المحتوى حرفيًا
   try { const back = await Sec.openBackup(JSON.parse(JSON.stringify(file)), p, key); const { __attachments: bx, ...bd } = back; if (C.stateHash(bd) !== C.stateHash(S.data) || C.validateImport(bd).length || (payload.__attachments && Object.keys(bx || {}).length !== Object.keys(payload.__attachments).length)) throw new Error('mismatch'); }
   catch { return toast('فشل فحص سلامة النسخة — لم تُنزَّل. أعد المحاولة', true); }
-  download(`folosi-backup-${C.today()}.json`, JSON.stringify(file), 'application/json'); exportedNow(); toast('تم تنزيل النسخة المشفرة بعد التحقق من سلامتها');
+  const name = `folosi-backup-${C.today()}.json`, body = JSON.stringify(file);
+  // على الآيفون: قائمة المشاركة ← «حفظ في الملفات» ← iCloud Drive (التطبيق لا يستطيع الكتابة في iCloud وحده)
+  try {
+    const f = new File([body], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'نسخة فلوسي المشفرة' }); exportedNow(); renderBanners(); return toast('تم حفظ النسخة المشفرة'); }
+  } catch (e) { if (e?.name === 'AbortError') return toast('لم تُحفظ النسخة', true); }
+  download(name, body, 'application/json'); exportedNow(); renderBanners(); toast('تم تنزيل النسخة المشفرة بعد التحقق من سلامتها');
 }
 async function importFile(f) {
   if (f.size > 25 * 1048576) return toast('الملف كبير جدًا', true);
@@ -1493,6 +1506,7 @@ async function driveDisconnect() {
 document.addEventListener('click', async (e) => {
   const nav = e.target.closest('[data-nav]'); if (nav) return go(nav.dataset.nav);
   const to = e.target.closest('[data-nav-to]'); if (to) { closeSheet(); const [v, p] = to.dataset.navTo.split('/'); return go(v, p); }
+  const jp = e.target.closest('[data-jump]'); if (jp) { document.getElementById(jp.dataset.jump)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
   const sc = e.target.closest('[data-shortcut]'); if (sc) return SHORTCUTS[sc.dataset.shortcut]?.[2]();
   const dt_ = e.target.closest('[data-debt-tab]'); if (dt_) { S.debtTab = dt_.dataset.debtTab; return renderDebts(); }
   const ds_ = e.target.closest('[data-debt-status]'); if (ds_) { S.debtStatus = ds_.dataset.debtStatus; return renderDebts(); }
@@ -1555,6 +1569,7 @@ document.addEventListener('click', async (e) => {
       case 'yer-markets': return openYerMarkets();
       case 'export-json': if (S.session && !(await confirmBox({ title: 'نسخة غير مشفرة', text: 'هذا الملف يمكن لأي شخص قراءته. يفضل النسخة المشفرة. هل تريد المتابعة؟', ok: 'تنزيل' }))) return; return exportPlain();
       case 'export-enc': return exportEncrypted();
+      case 'backup-snooze': Store.lsSet('folosi_backup_snooze', new Date(Date.now() + 3 * 864e5).toISOString()); return renderBanners();
       case 'export-csv': download(`folosi-${C.today()}.csv`, C.toCSV(S.data), 'text/csv;charset=utf-8'); return;
       case 'undo-restore': return undoRestore();
       case 'retry-save': return save();

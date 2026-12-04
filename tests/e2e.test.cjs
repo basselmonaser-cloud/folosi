@@ -106,7 +106,7 @@ const balanceOf = (page, name) => page.evaluate((n) => {
   for (const t of d.transfers) { if (t.from === a.id) b -= t.fromAmount; if (t.to === a.id) b += t.toAmount; } return Math.round(b * 100) / 100;
 }, name);
 // 4.1: الرئيسية الافتراضية «الاستوديو»؛ اختبارات الرئيسية الكلاسيكية تختارها صراحة (في الذاكرة فقط)
-const classicHome = async (page) => { if (await page.evaluate(() => { const d = window.__folosi?.data; if (!d || d.settings.homeStyle === 'classic') return false; d.settings.homeStyle = 'classic'; return true; })) await page.evaluate(() => { const h = location.hash; location.hash = '#/more'; location.hash = h || '#/home'; }); };
+const classicHome = async (page) => { if (await page.evaluate(() => { const d = window.__folosi?.data; if (!d || (d.settings.homeStyle === 'classic' && d.settings.simple === false)) return false; d.settings.homeStyle = 'classic'; d.settings.simple = false; return true; })) await page.evaluate(() => { const h = location.hash; location.hash = '#/more'; location.hash = h || '#/home'; }); };
 const heroText = async (page) => { await classicHome(page); return page.locator('#v-home .hero .big').innerText(); };
 
 test('1. إضافة وتعديل وحذف دخل ومصروف من الواجهة', async () => {
@@ -1000,7 +1000,10 @@ const R302 = process.env.FOLOSI_R302_ROOT; // جذر الإصدار 3.0.2 لاخ
 const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById('toast').textContent), re.source, { timeout: 10000 });
 const confirmModal = async (page) => { await page.waitForSelector('#modal[open]'); await page.locator('#modal [data-r="1"]').click(); };
 async function undo(page, redo = false) {
+  // نمسح الإشعار السابق: وإلا يطابق إشعار التراجع القديم فنتابع قبل انتهاء الحفظ (كان سبب الفشل المتقطع)
+  await page.evaluate(() => { const t = document.getElementById('toast'); if (t) t.textContent = ''; });
   await page.click(redo ? '#redoBtn' : '#undoBtn');
+  try { await page.waitForSelector('#modal[open]', { timeout: 8000 }); } catch (e) { throw new Error('modal not opened; toast=' + (await page.locator('#toast').textContent())); }
   await confirmModal(page);
   await toastHas(page, redo ? /تمت الإعادة/ : /تم التراجع عن/);
 }
@@ -1976,12 +1979,140 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.1\.0/);
+  assert.match(cache, /4\.2\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
   assert.ok(!raw.includes('بنك-400'), 'لا بيانات مقروءة خارج الخزنة المشفرة');
   assert.deepEqual(page.errors, []);
   root = APP;
+  await ctx.close();
+});
+
+// ================= 4.2 رسائل البنك =================
+test('4.2 رسائل البنك: لصق رسالة أو ملف الاختصار، تجاهل رموز التحقق، كشف المكرر مع Apple Pay، وبلا تكرار', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'الراجحي-رسائل', 5000);
+  const today = await page.evaluate(async () => (await import('./js/core.js')).today());
+  // دفعة Apple Pay مسجلة مسبقًا لنفس الشراء
+  await page.evaluate(() => (location.hash = '#/dataio')); await page.waitForSelector('#v-dataio.active');
+  await page.click('#v-dataio [data-action="st-import"]');
+  await page.fill('#stPaste', `folosi,34.00,STARBUCKS RIYADH,Mada,${today}T09:00:00+03:00`); await page.click('#stPasteGo');
+  await page.waitForSelector('#sheet .st-imp');
+  for (const sel of await page.locator('#sheet .st-imp [data-f="acc"]').all()) await selectByText(sel, 'الراجحي-رسائل');
+  await page.click('#sheet button[type=submit]'); await sheetClosed(page);
+  const f = path.join(os.tmpdir(), `folosi-inbox-sms-${Date.now()}.txt`);
+  fs.writeFileSync(f, [
+    `folosi-sms|${today}T09:00:05+03:00|شراء عبر نقاط البيع | بطاقة: **4567;مدى | مبلغ: 34.00 SAR | لدى: STARBUCKS RIYADH | في: ${today} 09:00`,
+    `folosi-sms|${today}T10:00:00+03:00|شراء إنترنت | بطاقة: **4567;مدى | مبلغ: ٤٩٫٩٩ ر.س | لدى: Netflix`,
+    `folosi-sms|${today}T10:05:00+03:00|رمز التحقق: 482916 لا تشاركه مع أحد`,
+    `folosi-sms|${today}T11:00:00+03:00|حوالة واردة | مبلغ: 2,500.00 SAR | من: أحمد علي | في: ${today}`,
+    `folosi-sms|${today}T12:00:00+03:00|سحب نقدي من الصراف | مبلغ: 300 SAR | بطاقة: **4567;مدى`,
+  ].join('\n'));
+  await page.click('#v-dataio [data-action="st-import"]'); await page.setInputFiles('#stFilePay', f);
+  await page.waitForSelector('#sheet .st-imp');
+  const txt = await page.locator('#sheet').innerText();
+  assert.match(txt, /تجاهلت 1 رسالة/);
+  assert.equal(await page.locator('#sheet .st-imp').count(), 4);
+  assert.match(txt, /STARBUCKS RIYADH[\s\S]*يبدو مكرر/, 'نفس الشراء من Apple Pay ورسالة البنك');
+  assert.match(txt, /سحب نقدي/);
+  assert.equal(await page.locator('#sheet .st-imp [data-f="on"]:checked').count(), 2, 'Netflix والحوالة فقط');
+  for (const sel of await page.locator('#sheet .st-imp [data-f="acc"]').all()) await selectByText(sel, 'الراجحي-رسائل');
+  await page.click('#sheet button[type=submit]'); await sheetClosed(page);
+  await toastHas(page, /تم استيراد 2 عملية/);
+  let d = await state(page);
+  const nf = d.transactions.find((t) => t.merchant === 'Netflix'); assert.equal(nf.amount, 49.99); assert.equal(nf.category, 'ترفيه'); assert.equal(nf.type, 'expense');
+  const tin = d.transactions.find((t) => t.merchant === 'أحمد علي'); assert.equal(tin.type, 'income'); assert.equal(tin.amount, 2500);
+  assert.equal(d.transactions.length, 3);
+  assert.ok(Object.keys(d.settings.studio.cards).some((k) => k.includes('4567')));
+  // نفس الملف مرة ثانية
+  await page.click('#v-dataio [data-action="st-import"]'); await page.setInputFiles('#stFilePay', f);
+  await toastHas(page, /ما لقيت عمليات جديدة/);
+  // لصق رسالة كما هي
+  await page.click('#v-dataio [data-action="st-import"]');
+  await page.fill('#stPaste', `شراء عبر نقاط البيع\nبطاقة: **4567;مدى\nمبلغ: 18.50 SAR\nلدى: كودو\nفي: ${today} 13:30`); await page.click('#stPasteGo');
+  await page.waitForSelector('#sheet .st-imp');
+  assert.equal(await page.locator('#sheet .st-imp [data-f="category"]').inputValue(), 'مطاعم وتوصيل');
+  await page.click('#sheet button[type=submit]'); await sheetClosed(page);
+  d = await state(page);
+  assert.equal(d.transactions.find((t) => t.merchant === 'كودو').accountId, d.accounts.find((a) => a.name === 'الراجحي-رسائل').id, 'البطاقة تذكرت حسابها');
+  assert.equal(await balanceOf(page, 'الراجحي-رسائل'), 5000 - 34 - 49.99 + 2500 - 18.5);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.2 الوضع البسيط: جهاز جديد يبدأ بسيطًا، المستخدم الحالي متقدم، والإخفاء من القوائم فقط', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await page.waitForFunction(() => window.__folosi.data.settings.simple === true);
+  await page.evaluate(() => { location.hash = '#/more'; }); await page.waitForSelector('#v-more.active');
+  assert.equal(await page.locator('.bottom-nav [data-nav="wealth"]').isVisible(), false);
+  assert.equal(await page.locator('.bottom-nav [data-nav="budgets"]').isVisible(), true);
+  assert.equal(await page.locator('#v-more [data-nav-to="gold"]').isVisible(), false);
+  assert.equal(await page.locator('#v-more [data-nav-to="reports"]').isVisible(), true);
+  await page.click('.bottom-nav [data-nav="budgets"]'); await page.waitForSelector('#v-budgets.active');
+  // الإعدادات: أقسام سريعة + التبديل للمتقدم
+  await page.evaluate(() => { location.hash = '#/settings'; }); await page.waitForSelector('#set-mode');
+  assert.equal(await page.locator('#v-settings .set-chip').count(), 5);
+  await page.click('#v-settings [data-jump="set-backup"]');
+  await page.click('#set-mode [data-id="advanced"]');
+  await page.waitForFunction(() => window.__folosi.data.settings.simple === false && !document.body.classList.contains('simple'));
+  assert.equal(await page.locator('.bottom-nav [data-nav="wealth"]').isVisible(), true);
+  // الواجهات المتاحة في البسيط: الاستوديو والكلاسيكية فقط
+  await page.click('#set-mode [data-id="simple"]'); await page.waitForFunction(() => document.body.classList.contains('simple'));
+  await page.click('#v-settings [data-action="home-style"]'); await page.waitForSelector('#sheet [data-hs]');
+  assert.deepEqual(await page.locator('#sheet [data-hs]').evaluateAll((e) => e.map((x) => x.dataset.hs).sort()), ['classic', 'studio']);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.2 تذكير النسخة الخارجية: يظهر بعد ٧ أيام بلا نسخة، «بعدين» يؤجله، والنسخة المشفرة توقفه', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'بنك-تذكير', 1000);
+  await page.evaluate(async () => { const C = await import('./js/core.js'); const d = window.__folosi.data, a = d.accounts.find((x) => x.name === 'بنك-تذكير'); for (let i = 0; i < 6; i++) C.addTransaction(d, { type: 'expense', amount: '5', accountId: a.id, category: 'أخرى' }); localStorage.setItem('folosi_last_export', new Date(Date.now() - 10 * 864e5).toISOString()); });
+  await page.evaluate(() => { location.hash = '#/more'; location.hash = '#/home'; });
+  await page.waitForSelector('#backupNag'); assert.match(await page.locator('#backupNag').innerText(), /قبل 10 يوم/);
+  await page.click('#backupNag [data-action="backup-snooze"]'); await page.waitForSelector('#backupNag', { state: 'detached' });
+  await page.evaluate(() => { localStorage.removeItem('folosi_backup_snooze'); location.hash = '#/more'; location.hash = '#/home'; });
+  await page.waitForSelector('#backupNag');
+  await page.click('#backupNag [data-action="export-enc"]');
+  await page.fill('#sheet [name=p1]', 'Backup-Pass-2026'); await page.fill('#sheet [name=p2]', 'Backup-Pass-2026');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#sheet button[type=submit]')]);
+  assert.match(dl.suggestedFilename(), /folosi-backup-/);
+  await page.waitForSelector('#backupNag', { state: 'detached' });
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.2 تقسيم مصروف من الواجهة مع تراجع، وبطاقة الاشتراكات الشهرية تختفي بعد «شفتها»', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'بنك-تقسيم', 1000);
+  await quick(page, { amount: '300', merchant: 'كارفور', account: 'بنك-تقسيم' });
+  const id = (await state(page)).transactions[0].id;
+  await page.evaluate((i) => { location.hash = '#/history'; }, id); await page.waitForSelector('#v-history.active');
+  await page.evaluate((i) => { const b = document.createElement('button'); b.dataset.action = 'open-tx'; b.dataset.id = i; b.hidden = true; document.body.append(b); b.click(); b.remove(); }, id);
+  await page.click('#sheet [data-action="st-split"]'); await page.waitForSelector('#spRows');
+  const amts = page.locator('#spRows [data-s="amt"]');
+  await amts.nth(0).fill('200'); await amts.nth(1).fill('50');
+  assert.match(await page.locator('#spLeft').innerText(), /المتبقي: 50/);
+  await page.click('#sheet button[type=submit]');
+  await page.waitForFunction(() => /لا يساوي/.test(document.getElementById('sfErr')?.textContent || ''));
+  await amts.nth(1).fill('100'); assert.match(await page.locator('#spLeft').innerText(), /مطابق/);
+  await page.click('#sheet button[type=submit]'); await sheetClosed(page);
+  let d = await state(page);
+  assert.equal(d.transactions.length, 2); assert.equal(await balanceOf(page, 'بنك-تقسيم'), 700);
+  await undo(page);
+  d = await state(page); assert.equal(d.transactions.length, 1); assert.equal(d.transactions[0].amount, 300);
+  // اشتراكات
+  await page.evaluate(async () => {
+    const C = await import('./js/core.js'); const d = window.__folosi.data, a = d.accounts.find((x) => x.name === 'بنك-تقسيم');
+    const t = C.today(), [y, mo] = t.slice(0, 7).split('-').map(Number), pm = new Date(y, mo - 2, 1), p = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
+    C.addTransaction(d, { type: 'expense', amount: '45', accountId: a.id, category: 'ترفيه', merchant: 'Shahid', date: `${p}-02` });
+    C.addTransaction(d, { type: 'expense', amount: '45', accountId: a.id, category: 'ترفيه', merchant: 'SHAHID.NET', date: `${t.slice(0, 7)}-01` });
+  });
+  await goHome(page);
+  assert.match(await page.locator('#v-home .st-subs').innerText(), /Shahid/i);
+  await page.click('#v-home [data-action="st-subs-seen"]');
+  await page.waitForSelector('#v-home .st-subs', { state: 'detached' });
+  assert.deepEqual(page.errors, []);
   await ctx.close();
 });

@@ -1,6 +1,7 @@
 // فلوسي 4.1 — «الاستوديو»: باقي اليوم، إضافة سريعة، ميزانيات، تقرير الشهر، استيراد CSV ودفعات Apple Pay.
 // لا يغيّر شكل بياناتك: كل الإضافات تُحفظ داخل settings.studio (مشفرة مع بقية بياناتك) ولا يُحذف أو يُعدّل أي شيء قديم.
 import { HOME_STYLES } from './ui-home.js';
+import * as SMS from './bank-sms.js';
 
 // ---------- قاموس التجار (يتعلم من تصنيفاتك أيضًا) ----------
 const RULES = [
@@ -134,18 +135,29 @@ export function register(ctx) {
         ${T.mode === 'nolimit' ? `<button class="st-cta" data-action="st-budget-total">حدد ميزانية الشهر</button>` : `<div class="st-mini"><div><small>صرف الشهر</small><b>${num(n0(T.spentMonth))}</b></div><div><small>${T.overMonth ? 'تجاوز الشهر' : 'باقي الشهر'}</small><b class="${T.overMonth ? 'bad' : ''}">${num(n0(Math.abs(T.monthLeft)))}</b></div><div><small>أيام باقية</small><b>${num(T.daysLeft)}</b></div></div>`}
       </section>
       ${startCard()}
+      ${subsCard()}
       ${alerts.length ? `<section class="st-alerts">${alerts.slice(0, 3).map((a) => `<button class="st-alert ${a.pct >= 1 ? 'bad' : 'warn'}" data-nav-to="budgets"><span>${a.pct >= 1 ? 'تجاوزت' : 'وصلت ' + Math.round(a.pct * 100) + '٪ من'} ميزانية «${esc(a.cat)}»</span><b>${num(n0(a.spent))} من ${num(n0(a.lim))}</b></button>`).join('')}</section>` : ''}
       <section class="st-card"><div class="st-head"><h3>آخر ٧ أيام</h3><small>${num(n0(sum(expenses(C.dateStr(new Date(Date.now() - 6 * 864e5)), T.t))))} ${SYMB()}</small></div>${weekBars()}</section>
       <section class="st-grid">
         <button class="st-tile" data-nav-to="budgets"><span>${icon('i-target')}</span>الميزانيات</button>
         <button class="st-tile" data-nav-to="monthreport"><span>${icon('i-chart')}</span>تقرير الشهر</button>
         <button class="st-tile" data-action="st-import"><span>${icon('i-arrow-in')}</span>استيراد</button>
-        <button class="st-tile" data-action="st-guide"><span>${icon('i-wallet')}</span>ربط Apple Pay</button>
+        <button class="st-tile" data-action="st-guide"><span>${icon('i-wallet')}</span>تسجيل تلقائي</button>
       </section>
       <section class="st-card"><div class="st-head"><h3>آخر العمليات</h3><button class="link-btn" data-nav-to="history">الكل</button></div>
         ${recent.length ? `<ul class="st-list">${recent.map(row).join('')}</ul>` : '<div class="empty">لا توجد عمليات بعد.<br><button class="btn primary" style="margin-top:12px" data-action="quick-add">أضف أول عملية</button></div>'}</section>
       <button class="st-total" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>
     </div>`;
+  }
+  // ملخص الاشتراكات: مرة كل شهر، يختفي بعد «شفتها»
+  function subsCard() {
+    const m = C.today().slice(0, 7); if (st().subsSeen === m) return '';
+    let subs; try { subs = subscriptions(); } catch { return ''; } if (!subs.length) return '';
+    const tot = subs.reduce((a, b) => a + b.amount, 0);
+    return `<section class="st-card st-subs"><div class="st-head"><h3>اشتراكاتك الشهرية</h3><small>${num(n0(tot))} ${SYMB()} شهريًا</small></div>
+      ${subs.slice(0, 4).map((s) => `<div class="st-kv"><span>${esc(s.name)}</span><b>${num(n0(s.amount))}</b></div>`).join('')}
+      <p class="muted" style="margin:4px 0 0">في شي منها ما تستخدمه؟ إلغاؤه يوفر عليك ${num(n0(tot * 12))} ${SYMB()} بالسنة لو ألغيتها كلها.</p>
+      <div class="actions"><button class="btn small" data-action="st-subs-seen">شفتها</button><button class="btn small" data-nav-to="monthreport">التفاصيل</button></div></section>`;
   }
   // بطاقة «ابدأ هنا»: ٣ خطوات وتختفي لما تكتمل
   function startCard() {
@@ -153,7 +165,7 @@ export function register(ctx) {
     const steps = [
       { done: Number(s.monthly) > 0, label: 'حدد ميزانية الشهر', act: 'data-action="st-budget-total"' },
       { done: nTx > 0, label: 'سجّل أول مصروف (زر + بالأسفل)', act: 'data-action="quick-add"' },
-      { done: (s.imported || []).length > 0, label: 'اربط Apple Pay (اختياري)', act: 'data-action="st-guide"' },
+      { done: (s.imported || []).length > 0, label: 'فعّل التسجيل التلقائي من رسائل البنك (اختياري)', act: 'data-action="st-guide"' },
     ];
     if (steps[0].done && nTx >= 3) return '';
     return `<section class="st-card st-start"><div class="st-head"><h3>ابدأ هنا</h3><small>${steps.filter((x) => x.done).length} من ${steps.length}</small></div>
@@ -177,16 +189,32 @@ export function register(ctx) {
     if (sty && sty !== 'studio') return prevHome ? prevHome() : false;
     try { $('v-home').innerHTML = homeStudio(); return true; } catch (e) { console.warn('[folosi] studio', e?.name, e?.message); return false; }
   };
+  // ---------- الوضع البسيط (اختياري) ----------
+  // يخفي الذهب والأسهم والاستثمارات والعملاء والزكاة من التنقل فقط — البيانات تبقى كما هي وترجع بضغطة
+  const isSimple = () => !!S.data?.settings?.simple;
+  (ctx.onStart ||= []).push(() => {
+    // أول تشغيل على جهاز جديد بلا بيانات: يبدأ بسيطًا. المستخدم الحالي يبقى على المتقدم.
+    if (S.data && S.data.settings.simple === undefined) commit((d) => { d.settings.simple = C.isEmpty(d) && !(d.wealth?.gold?.lots?.length || d.wealth?.trades?.length); }, null, { history: false });
+  });
+  ctx.homeStylesAllowed = () => (isSimple() ? ['studio', 'classic'] : null);
+  function modeCard() {
+    const simple = isSimple();
+    return `<div class="card" id="set-mode"><h3>طريقة الاستخدام</h3>
+      <div class="seg" role="group" aria-label="طريقة الاستخدام"><button data-action="st-mode" data-id="simple" aria-pressed="${simple}">بسيط</button><button data-action="st-mode" data-id="advanced" aria-pressed="${!simple}">متقدم</button></div>
+      <p class="hint">${simple ? 'البسيط: الرئيسية، العمليات، الميزانيات، التقارير، الديون. الذهب والأسهم والعملاء والزكاة مخفية من القوائم فقط — بياناتها محفوظة وترجع بالمتقدم.' : 'المتقدم: كل المزايا ظاهرة (ثروتي، الذهب، الأسهم، العملاء والمشاريع، الزكاة).'}</p></div>`;
+  }
   const prevAfter = ctx.afterRender;
   ctx.afterRender = () => {
     prevAfter?.();
+    document.body.classList.toggle('simple', isSimple());
+    if (S.view === 'settings' && !document.getElementById('set-mode')) document.querySelector('#v-settings .set-nav')?.insertAdjacentHTML('afterend', modeCard());
     if (S.view === 'home') animate();
     if (S.view === 'more' && !document.getElementById('stMore')) {
       $('v-more').insertAdjacentHTML('beforeend', `<div id="stMore" class="more-grid" style="margin-top:12px">
         <button class="shortcut" data-nav-to="budgets"><span class="ico">${icon('i-target')}</span><span>الميزانيات</span></button>
         <button class="shortcut" data-nav-to="monthreport"><span class="ico">${icon('i-chart')}</span><span>تقرير الشهر</span></button>
         <button class="shortcut" data-nav-to="dataio"><span class="ico">${icon('i-arrow-in')}</span><span>استيراد وتصدير</span></button>
-        <button class="shortcut" data-action="st-guide"><span class="ico">${icon('i-wallet')}</span><span>ربط Apple Pay</span></button></div>`);
+        <button class="shortcut" data-action="st-guide"><span class="ico">${icon('i-wallet')}</span><span>تسجيل تلقائي</span></button></div>`);
     }
   };
 
@@ -261,6 +289,29 @@ export function register(ctx) {
       else if (T.mode === 'limit' && T.left >= 0) msg = `تم الحفظ · باقي لك اليوم ${n0(T.left)} ${sym(disp())}`;
     }
     toast(msg, err);
+  }
+
+  // ---------- تقسيم عملية على تصنيفات ----------
+  function splitSheet(id) {
+    const t = S.data.transactions.find((x) => x.id === id); if (!t) return;
+    const cats = S.data.categories[t.type], c = sym(t.currency);
+    const opt = (sel) => cats.map((x) => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    const row = (cat, amt) => `<div class="st-split-row"><select data-s="cat" aria-label="التصنيف">${opt(cat)}</select><input data-s="amt" inputmode="decimal" placeholder="0" value="${amt}" aria-label="المبلغ"></div>`;
+    sheet('تقسيم العملية', `<p class="muted">${esc(t.merchant || t.note || t.category)} — المجموع لازم يساوي <b>${n2(t.amount, t.currency)} ${esc(c)}</b>. الرصيد ما يتغير.</p>
+      <div id="spRows">${row(t.category, '')}${row(cats.find((x) => x !== t.category) || t.category, '')}</div>
+      <button type="button" class="link-btn" id="spAdd" style="min-height:44px">+ جزء آخر</button>
+      <div class="st-hint" id="spLeft"></div>`, {
+      submit: 'تقسيم',
+      onReady: (b, form) => {
+        const upd = () => { const sum = [...document.querySelectorAll('#spRows [data-s="amt"]')].reduce((s, i) => s + (C.parseAmount(i.value) || 0), 0), left = Math.round((t.amount - sum) * 100) / 100; $('spLeft').textContent = left === 0 ? '✓ المجموع مطابق' : `المتبقي: ${n2(left, t.currency)} ${c}`; $('spLeft').style.color = left === 0 ? '' : 'var(--bad)'; };
+        $('spAdd').onclick = () => { $('spRows').insertAdjacentHTML('beforeend', row(cats[0], '')); upd(); };
+        $('spRows').addEventListener('input', upd); upd(); setTimeout(() => document.querySelector('#spRows [data-s="amt"]')?.focus(), 250);
+      },
+      onSubmit: async () => {
+        const parts = [...document.querySelectorAll('#spRows .st-split-row')].map((r) => ({ category: r.querySelector('[data-s="cat"]').value, amount: r.querySelector('[data-s="amt"]').value })).filter((p) => String(p.amount).trim());
+        await commit((d) => C.splitTransaction(d, id, parts), 'تم التقسيم', { label: `تقسيم «${t.merchant || t.category}» على ${parts.length} تصنيفات` });
+      },
+    });
   }
 
   // ---------- الميزانيات ----------
@@ -417,23 +468,47 @@ export function register(ctx) {
     }
     return out;
   }
+  // رسائل البنوك: من ملف الاختصار (folosi-sms|…) أو رسائل ملصوقة كما هي
+  const KIND_NOTE = { atm: 'سحب صراف', in: 'حوالة واردة', out: 'حوالة صادرة', salary: 'راتب', refund: 'استرداد', bill: 'سداد فاتورة', fee: 'رسوم بنكية' };
+  function smsRows(text) {
+    const out = [], seen = new Set(st().imported); let ignored = 0;
+    for (const m of SMS.splitMessages(text)) {
+      const key = 's' + hash(norm(m.raw) + '|' + m.stamp.slice(0, 16)); if (seen.has(key)) continue; seen.add(key);
+      const stampDate = SMS.parseDate(m.stamp, '') || C.today();
+      const p = SMS.parseSms(m.raw, { today: stampDate });
+      if (!p || p.ignore) { ignored++; continue; }
+      const merchant = p.merchant || KIND_NOTE[p.kind] || '';
+      let category = p.type === 'expense' ? suggestCat(merchant) || '' : '';
+      if (p.kind === 'salary' && S.data.categories.income.includes('راتب')) category = 'راتب';
+      out.push({ date: p.date || stampDate, type: p.type, amount: p.amount, cur: p.currency !== 'SAR' ? p.currency : undefined, merchant, note: merchant, category, card: p.card, key, src: 'sms', kind: p.kind, off: p.kind === 'atm' });
+    }
+    return { rows: out, warn: ignored ? `تجاهلت ${ignored} رسالة ليست عملية مالية (رمز تحقق، عملية مرفوضة، أو بلا مبلغ)` : '' };
+  }
+  // ملف الاختصار قد يحوي دفعات Apple Pay ورسائل البنك معًا
+  function inboxRows(text) { const s = smsRows(text); return { rows: [...paymentRows(text), ...s.rows], warn: s.warn }; }
   function reviewImport(rows, warn = '') {
     const d = S.data, active = d.accounts.filter((a) => !a.archived), s = st();
     if (!active.length) return toast('أضف حسابًا أولًا', true);
-    if (!rows.length) return toast(warn || 'ما لقيت عمليات جديدة للاستيراد');
+    if (!rows.length) return toast(warn && !/^تجاهلت/.test(warn) ? warn : 'ما لقيت عمليات جديدة للاستيراد');
     const defAcc = (() => { const l = Store.lsGet('folosi_last_account'); return active.some((a) => a.id === l) ? l : active[0].id; })();
     const findAcc = (n) => { const k = norm(n); return k ? active.find((a) => norm(a.name) === k) : null; };
     rows.forEach((r) => {
-      r.accountId = (r.src === 'pay' && s.cards[r.card] && active.some((a) => a.id === s.cards[r.card]) && s.cards[r.card]) || findAcc(r.accName)?.id || defAcc;
+      r.accountId = ((r.src === 'pay' || r.src === 'sms') && s.cards[r.card] && active.some((a) => a.id === s.cards[r.card]) && s.cards[r.card]) || findAcc(r.accName)?.id || defAcc;
       if (!r.category && r.merchant) r.category = suggestCat(r.merchant, r.type) || '';
     });
     const exist = new Set(d.transactions.map((t) => `${t.date}|${t.type}|${Number(t.origAmount ?? t.amount).toFixed(2)}`));
-    const seenRow = new Set();
-    for (const r of rows) { const k = `${r.date}|${r.type}|${(r.amount || 0).toFixed(2)}|${norm(r.note || r.merchant)}`; r.dupFile = r.src === 'csv' && seenRow.has(k); seenRow.add(k); }
-    const isDup = (r) => r.src === 'csv' && r.amount && (r.dupFile || exist.has(`${r.date}|${r.type}|${r.amount.toFixed(2)}`));
+    // نفس الدفعة قد تصل من Apple Pay ومن رسالة البنك: نفس اليوم والمبلغ (والتاجر إن وُجد) = مكررة
+    const existM = new Set(d.transactions.map((t) => `${t.date}|${t.type}|${Number(t.origAmount ?? t.amount).toFixed(2)}|${mkey(t.merchant || t.note || '')}`));
+    const seenRow = new Set(), seenLive = new Set();
+    for (const r of rows) {
+      const k = `${r.date}|${r.type}|${(r.amount || 0).toFixed(2)}|${norm(r.note || r.merchant)}`; r.dupFile = r.src === 'csv' && seenRow.has(k); seenRow.add(k);
+      if (r.src !== 'csv' && r.amount) { const lk = `${r.date}|${r.type}|${r.amount.toFixed(2)}`, mk = mkey(r.merchant || ''); r.dupLive = [...seenLive].some((x) => x.startsWith(lk + '|') && (!mk || x.endsWith('|' + mk) || x.endsWith('|'))); seenLive.add(`${lk}|${mk}`); }
+    }
+    const isDup = (r) => !!r.amount && (r.src === 'csv' ? (r.dupFile || exist.has(`${r.date}|${r.type}|${r.amount.toFixed(2)}`))
+      : (r.dupLive || existM.has(`${r.date}|${r.type}|${r.amount.toFixed(2)}|${mkey(r.merchant || '')}`) || (!mkey(r.merchant || '') && exist.has(`${r.date}|${r.type}|${r.amount.toFixed(2)}`))));
     const SHOW = 150;
     const cat = (r) => { const cs = d.categories[r.type]; const v = cs.includes(r.category) ? r.category : cs.includes('أخرى') && r.type === 'expense' ? 'أخرى' : cs[0]; return `<select data-f="category" aria-label="التصنيف">${cs.map((c) => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`; };
-    const line = (r, i) => `<div class="st-imp" data-i="${i}"><label class="st-imp-h"><input type="checkbox" data-f="on" ${r.amount && !isDup(r) ? 'checked' : ''}> <b>${esc(r.merchant || r.note || 'بدون وصف')}</b> <small>${esc(dateLabel(r.date))}${r.card ? ' · ' + esc(r.card) : ''}${isDup(r) ? ' · يبدو مكرر' : ''}</small></label>
+    const line = (r, i) => `<div class="st-imp" data-i="${i}"><label class="st-imp-h"><input type="checkbox" data-f="on" ${r.amount && !isDup(r) && !r.off ? 'checked' : ''}> <b>${esc(r.merchant || r.note || 'بدون وصف')}</b> <small>${esc(dateLabel(r.date))}${r.card ? ' · ' + esc(r.card) : ''}${isDup(r) ? ' · يبدو مكرر' : ''}${r.kind === 'atm' ? ' · سحب نقدي: إن كان عندك حساب «كاش» سجّله كتحويل بدل مصروف' : ''}${r.src === 'sms' ? ' · من رسالة البنك' : ''}</small></label>
       <div class="st-imp-f"><input data-f="amount" inputmode="decimal" placeholder="المبلغ" value="${r.amount ?? ''}" aria-label="المبلغ">${r.cur ? `<small>${esc(r.cur)}</small>` : ''}<select data-f="type" aria-label="النوع"><option value="expense" ${r.type === 'expense' ? 'selected' : ''}>مصروف</option><option value="income" ${r.type === 'income' ? 'selected' : ''}>دخل</option></select>${cat(r)}${active.length > 1 ? `<select data-f="acc" aria-label="الحساب">${active.map((a) => `<option value="${esc(a.id)}" ${a.id === r.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : ''}</div></div>`;
     const miss = rows.filter((r) => !r.amount).length;
     sheet(`مراجعة قبل الاستيراد (${rows.length})`, `${warn ? `<div class="notice">${esc(warn)}</div>` : ''}${miss ? `<div class="notice">${miss} عملية وصلت بدون مبلغ (يحصل أحيانًا من أبل). اكتب المبلغ أو ألغِ التحديد.</div>` : ''}
@@ -446,7 +521,7 @@ export function register(ctx) {
           if (!g('on').checked) return;
           r.amount = parseAmountText(g('amount').value); r.type = g('type').value; r.category = g('category').value; if (g('acc')) r.accountId = g('acc').value; picked.push(r);
         });
-        rows.slice(SHOW).forEach((r) => { if (r.amount && !isDup(r)) picked.push(r); });
+        rows.slice(SHOW).forEach((r) => { if (r.amount && !isDup(r) && !r.off) picked.push(r); });
         const ok = picked.filter((r) => r.amount > 0); if (!ok.length) throw new C.ValidationError('ما في عمليات محددة');
         let added = 0, failed = 0;
         const reviewed = rows.filter((r) => r.key).map((r) => r.key);
@@ -460,7 +535,7 @@ export function register(ctx) {
               C.addTransaction(data, { type: r.type, amount: r.amount, currency: rate ? r.cur : undefined, rate, accountId: r.accountId, category: r.category, note: r.note || r.merchant || '', date: r.date, merchant: r.merchant || '' });
               added++;
               const s2 = mut(data);
-              if (r.src === 'pay' && r.card) s2.cards[r.card] = r.accountId;
+              if ((r.src === 'pay' || r.src === 'sms') && r.card) s2.cards[r.card] = r.accountId;
               if (r.merchant && r.type === 'expense') { const k = mkey(r.merchant); if (k) s2.merchants[k] = r.category; }
             } catch { failed++; }
           }
@@ -472,14 +547,14 @@ export function register(ctx) {
   function importSheet() {
     sheet('استيراد', `<p class="muted">اختر نوع الملف. بعد الاختيار تراجع العمليات قبل ما تنحفظ، ولا ينضاف شيء بدون موافقتك.</p>
       <label class="btn block st-file">ملف CSV (من البنك أو من فلوسي)<input type="file" id="stFileCsv" accept=".csv,.txt,text/csv,text/plain" hidden></label>
-      <label class="btn block st-file">ملف دفعات Apple Pay (من الاختصار)<input type="file" id="stFilePay" accept=".txt,.csv,text/plain" hidden></label>
-      <label for="stPaste" style="margin-top:12px">أو الصق نص الدفعات هنا</label><textarea id="stPaste" rows="3" placeholder="folosi,45.50,Starbucks,Visa,2026-12-04T15:20:00"></textarea>
-      <button class="btn block" id="stPasteGo" style="margin-top:8px">راجع الدفعات الملصوقة</button>`, {
+      <label class="btn primary block st-file">ملف الاختصارات (Apple Pay ورسائل البنك)<input type="file" id="stFilePay" accept=".txt,.csv,text/plain" hidden></label>
+      <label for="stPaste" style="margin-top:12px">أو الصق رسالة البنك (أو أكثر، بينها سطر فاضي)</label><textarea id="stPaste" rows="4" placeholder="شراء عبر نقاط البيع&#10;مبلغ: 34.00 SAR&#10;لدى: STARBUCKS"></textarea>
+      <button class="btn block" id="stPasteGo" style="margin-top:8px">راجع الملصوق</button>`, {
       onReady: () => {
         const read = (el, fn) => (el.onchange = async () => { const f = el.files[0]; if (!f) return; try { const txt = await f.text(); closeSheet(); fn(txt); } catch { toast('ما قدرت أقرأ الملف', true); } });
         read($('stFileCsv'), (t) => { if (/^\s*folosi\s*[,;|\t]/im.test(t) && !/التاريخ|date/i.test(t.split(/\r?\n/, 1)[0])) return reviewImport(paymentRows(t)); const r = csvRows(t); reviewImport(r.rows, r.warn); });
-        read($('stFilePay'), (t) => reviewImport(paymentRows(t)));
-        $('stPasteGo').onclick = () => { const t = $('stPaste').value; closeSheet(); reviewImport(paymentRows(t)); };
+        read($('stFilePay'), (t) => { const r = inboxRows(t); reviewImport(r.rows, r.warn); });
+        $('stPasteGo').onclick = () => { const t = $('stPaste').value; closeSheet(); const r = inboxRows(t); reviewImport(r.rows, r.warn); };
       },
     });
   }
@@ -487,17 +562,25 @@ export function register(ctx) {
     $('v-dataio').innerHTML = `${head('استيراد وتصدير', 'more')}
       <div class="st-card"><div class="st-head"><h3>تصدير</h3></div><p class="muted">كل عملياتك بصيغة CSV تفتح في Excel وNumbers.</p><button class="btn block" data-action="export-csv">تنزيل ملف CSV</button></div>
       <div class="st-card"><div class="st-head"><h3>استيراد</h3></div><p class="muted">ملف CSV من البنك أو من فلوسي، أو دفعات Apple Pay من الاختصار.</p><button class="btn primary block" data-action="st-import">استيراد</button></div>
-      <div class="st-card"><div class="st-head"><h3>ربط Apple Pay</h3></div><p class="muted">خطوات تسجيل كل دفعة تلقائيًا.</p><button class="btn block" data-action="st-guide">اعرض الخطوات</button></div>`;
+      <div class="st-card"><div class="st-head"><h3>تسجيل تلقائي</h3></div><p class="muted">رسائل البنك وApple Pay تتسجل في ملف واحد وتستورده بضغطة.</p><button class="btn block" data-action="st-guide">اعرض الخطوات</button></div>`;
   }
   function guide() {
-    sheet('ربط Apple Pay', `<ol class="st-steps">
-      <li>افتح تطبيق <b>الاختصارات</b> ثم <b>الأتمتة</b> ثم <b>+</b>.</li>
-      <li>اختر <b>Transaction</b> (في iOS 26 اسمها <b>Wallet</b>). حدد البطاقات، وفعّل <b>تشغيل فوري</b>.</li>
-      <li>أضف إجراء <b>Text</b> وركّب فيه بالترتيب: <code>folosi,</code> ثم متغير <b>Amount</b> ثم <code>,</code> ثم <b>Merchant</b> ثم <code>,</code> ثم <b>Card</b> ثم <code>,</code> ثم <b>Current Date</b> (صيغة ISO 8601).</li>
-      <li>أضف إجراء <b>Append to File</b> (إضافة إلى ملف): المجلد <b>Shortcuts</b> في iCloud Drive، واسم الملف <code>folosi-inbox.txt</code>. فعّل <b>Make New Line</b>.</li>
-      <li>في فلوسي اضغط <b>استيراد</b> ثم <b>ملف دفعات Apple Pay</b> واختر الملف. تراجع الدفعات وتحفظها. ما تتكرر لو استوردت نفس الملف مرة ثانية.</li></ol>
-      <div class="notice">أبل أحيانًا ترسل الدفعة بدون مبلغ أو اسم تاجر. لهذا فلوسي يعرض لك الدفعات للمراجعة بدل ما يحفظها بدون ما تشوفها. وما يلتقط إلا مدفوعات Apple Pay.</div>
-      <p class="muted">مثال سطر: <code>folosi,45.50,Starbucks,Visa,2026-12-04T15:20:00</code></p>`);
+    sheet('تسجيل تلقائي من الآيفون', `<p class="muted">أتمتتان في تطبيق <b>الاختصارات</b> تكتبان كل دفعة في ملف واحد <code>folosi-inbox.txt</code>، وفلوسي يقرأه بضغطة وتراجع قبل الحفظ. أبل لا تسمح لأي تطبيق ويب بقراءة رسائلك أو محفظتك مباشرة، لهذا نمر عبر الملف.</p>
+      <h3>١) رسائل البنك (تلتقط كل العمليات: مدى، البطاقة، الحوالات، الصراف)</h3>
+      <ol class="st-steps">
+      <li>الاختصارات ← <b>الأتمتة</b> ← <b>+</b> ← <b>الرسالة</b> (Message).</li>
+      <li><b>المرسل</b>: اختر أسماء البنوك (الراجحي، الأهلي، الإنماء، الرياض، STC Bank…). و<b>الرسالة تحتوي</b>: <code>SAR</code>. اختر <b>تشغيل فوري</b>.</li>
+      <li>أضف إجراء <b>استبدال النص</b> (Replace Text): ابحث عن سطر جديد وضع مكانه <code> | </code> (فعّل التعبير النمطي واكتب <code>\\n</code>). المدخل: <b>محتوى الرسالة</b>.</li>
+      <li>أضف <b>نص</b> (Text): <code>folosi-sms|</code> ثم <b>التاريخ الحالي</b> ثم <code>|</code> ثم <b>النص المستبدل</b>.</li>
+      <li>أضف <b>إضافة إلى ملف</b> (Append to File): iCloud Drive ← <b>Shortcuts</b> ← <code>folosi-inbox.txt</code>، وفعّل <b>سطر جديد</b>.</li></ol>
+      <h3>٢) Apple Pay (اختياري)</h3>
+      <ol class="st-steps">
+      <li>الأتمتة ← <b>+</b> ← <b>Transaction</b> (في iOS 26 اسمها <b>Wallet</b>)، حدد البطاقات، و<b>تشغيل فوري</b>.</li>
+      <li><b>نص</b>: <code>folosi,</code> ثم <b>Amount</b> ثم <code>,</code> ثم <b>Merchant</b> ثم <code>,</code> ثم <b>Card</b> ثم <code>,</code> ثم <b>التاريخ الحالي</b>.</li>
+      <li><b>إضافة إلى ملف</b>: نفس الملف <code>folosi-inbox.txt</code> مع <b>سطر جديد</b>.</li></ol>
+      <h3>٣) في فلوسي</h3>
+      <p>اضغط <b>استيراد</b> ← <b>ملف الاختصارات</b> ← اختر <code>folosi-inbox.txt</code>. تراجع وتحفظ. ما يتكرر شيء حتى لو استوردت الملف كل يوم، ولو وصلت نفس الدفعة من Apple Pay ومن رسالة البنك تنعلّم «مكررة».</p>
+      <div class="notice">تقدر بدل كل هذا تنسخ رسالة البنك وتلصقها في «استيراد». رموز التحقق والعمليات المرفوضة تُتجاهل تلقائيًا.</div>`);
   }
 
   // ---------- إضافة سريعة عبر رابط ----------
@@ -512,9 +595,12 @@ export function register(ctx) {
 
   return {
     views: { budgets: viewBudgets, monthreport: viewReport, dataio: viewDataIO },
-    nav: { budgets: 'home', monthreport: 'home', dataio: 'more' },
+    nav: { budgets: 'budgets', monthreport: 'home', dataio: 'more' },
     actions: {
       'quick-add': () => quickAdd(),
+      'st-subs-seen': async () => { await commit((d) => { mut(d).subsSeen = C.today().slice(0, 7); }, null, { history: false }); },
+      'st-split': (b, id) => { closeSheet(); setTimeout(() => splitSheet(id), 260); },
+      'st-mode': async (b, id) => { await commit((d) => { d.settings.simple = id === 'simple'; }, id === 'simple' ? 'الوضع البسيط مفعّل' : 'كل المزايا ظاهرة', { history: false }); },
       'st-hide': async () => { await commit((d) => { const s = mut(d); s.hide = !s.hide; }, null, { history: false }); },
       'st-budget-total': () => budgetTotal(),
       'st-budget-cat': (b, id) => budgetCat(id),

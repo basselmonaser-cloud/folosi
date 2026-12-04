@@ -1,0 +1,25 @@
+name: اختبارات فلوسي
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: اختبارات المنطق والتشفير
+        run: node --test tests/*.test.mjs
+      - name: تثبيت المتصفح
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: اختبارات الواجهة (GitHub Pages)
+        env:
+          FOLOSI_PREFIX: /folosi/
+          FOLOSI_SHOTS: /tmp/shots
+        run: node --test --test-concurrency=1 tests/e2e.test.cjs
