@@ -467,6 +467,7 @@ function txFields(data, input) {
   const category = text(input.category, 60) || (type === 'income' ? 'دخل آخر' : 'أخرى');
   const f = { type, amount, currency: acc.currency, accountId: acc.id, category, note: text(input.note, 300), date };
   if (origCurrency !== acc.currency) Object.assign(f, { origAmount, origCurrency, rate });
+  const merchant = text(input.merchant, 80); if (merchant) f.merchant = merchant;
   return f;
 }
 export function findDuplicate(data, input, now = Date.now(), windowMs = 120000) {

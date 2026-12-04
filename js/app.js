@@ -10,6 +10,7 @@ import * as UIW from './ui-wealth.js';
 import * as Wm from './wealth.js';
 import * as UIM from './ui-more.js';
 import * as UIH from './ui-home.js';
+import * as UIS from './ui-studio.js';
 import { BETA } from './config.js';
 
 const K = C.STORAGE_KEYS;
@@ -1669,7 +1670,7 @@ async function start(data, raw) {
 const CTX = { S, $, esc, money, plain, nf, sym, toast, sheet, closeSheet, confirmBox, modal, commit, save, render, go, head, icon, acc, accountOptions, currencyOptions,
   dt, dateLabel, monthLabel, disp, errText, download, missingNote, pick, setPick, rateHint, curName, renderBanners, C, Store, B,
   runAction: (action, id) => { const b = document.createElement('button'); b.dataset.action = action; b.dataset.id = id; b.hidden = true; document.body.append(b); b.click(); b.remove(); } };
-for (const mod of [UIX, UIW, UIM, UIH]) {
+for (const mod of [UIX, UIW, UIM, UIH, UIS]) {
   const r = mod.register(CTX);
   for (const v of Object.keys(r.views || {})) if (!$('v-' + v)) { const sec = document.createElement('section'); sec.className = 'view'; sec.id = 'v-' + v; document.querySelector('main').append(sec); } Object.assign(EXT.views, r.views || {}); Object.assign(EXT.actions, r.actions || {}); Object.assign(EXT.nav, r.nav || {}); }
 async function boot() {
