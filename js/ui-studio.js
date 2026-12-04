@@ -34,7 +34,8 @@ export function register(ctx) {
   // ---------- تطبيع أسماء التجار والتصنيف الذكي ----------
   const norm = (s) => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
     .replace(/[^\p{L}\p{N}\s&.]/gu, ' ').replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim();
-  const mkey = (s) => norm(s).split(' ').slice(0, 2).join(' ');
+  // مفتاح التاجر: بدون نطاقات المواقع (netflix.com = Netflix) والأرقام، أول كلمتين فقط
+  const mkey = (s) => norm(s).replace(/\.(com|net|org|sa|co|io|ae)\b/g, ' ').replace(/\./g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
   function suggestCat(merchant, type = 'expense') {
     const m = norm(merchant); if (!m || type !== 'expense') return null;
     const cats = S.data.categories.expense, learned = st().merchants;
@@ -46,6 +47,17 @@ export function register(ctx) {
     const cnt = {}; for (const t of S.data.transactions) if (t.type === type) cnt[t.category] = (cnt[t.category] || 0) + 1;
     const cats = [...S.data.categories[type]];
     return cats.map((c, i) => [c, i]).sort((a, b) => (cnt[b[0]] || 0) - (cnt[a[0]] || 0) || a[1] - b[1]).map((x) => x[0]);
+  }
+  // آخر التجار: ضغطة وحدة تعبّي التاجر والتصنيف (والمبلغ إن كان فاضي)
+  function recentMerchants(max = 6) {
+    const out = [], seen = new Set();
+    for (const t of [...S.data.transactions].sort((a, b) => (b.created || 0) - (a.created || 0))) {
+      if (t.type !== 'expense' || !t.merchant || t.link) continue;
+      const k = mkey(t.merchant); if (!k || seen.has(k)) continue; seen.add(k);
+      out.push({ merchant: t.merchant, amount: t.origAmount ?? t.amount, category: t.category });
+      if (out.length >= max) break;
+    }
+    return out;
   }
   const merchantsList = () => { const m = {}; for (const t of S.data.transactions) if (t.merchant) m[t.merchant] = (m[t.merchant] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 40).map((x) => x[0]); };
 
@@ -108,7 +120,8 @@ export function register(ctx) {
     const sub = T.mode === 'nolimit' ? `${n0(T.spentMonth)} ${SYMB()} هذا الشهر` : `من ${n0(T.allowance)} ${SYMB()} لليوم`;
     const alerts = budgetRows().filter((r) => r.pct >= 0.8).sort((a, b) => b.pct - a.pct);
     const recent = [...d.transactions].sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0)).slice(0, 5);
-    const total = C.totalBalance(d, S.rates);
+    const byCur = {}; for (const a of d.accounts) if (!a.archived) byCur[a.currency] = (byCur[a.currency] || 0) + C.balance(d, a);
+    const curs = Object.entries(byCur).sort((a, b) => (a[0] === cur ? -1 : b[0] === cur ? 1 : 0));
     const s_hide_slash = s.hide ? '<path d="M3 3l18 18"/>' : '';
     const row = (t) => `<li><button class="st-row" data-action="open-tx" data-id="${esc(t.id)}"><span class="st-dot ${t.type === 'income' ? 'in' : 'out'}"></span><span class="st-rt"><b>${esc(t.merchant || t.category)}</b><small>${esc(t.merchant ? t.category : (acc(t.accountId)?.name || ''))} · ${esc(dateLabel(t.date))}</small></span><span class="st-rv ${t.type === 'income' ? 'in' : ''}">${t.type === 'income' ? '+' : '−'}${num(n2(t.amount, t.currency))} <small>${esc(sym(t.currency))}</small></span></button></li>`;
     return `<div class="st ${s.hide ? 'hide' : ''}">
@@ -120,6 +133,7 @@ export function register(ctx) {
         <p class="st-phrase">${phrase}</p>
         ${T.mode === 'nolimit' ? `<button class="st-cta" data-action="st-budget-total">حدد ميزانية الشهر</button>` : `<div class="st-mini"><div><small>صرف الشهر</small><b>${num(n0(T.spentMonth))}</b></div><div><small>${T.overMonth ? 'تجاوز الشهر' : 'باقي الشهر'}</small><b class="${T.overMonth ? 'bad' : ''}">${num(n0(Math.abs(T.monthLeft)))}</b></div><div><small>أيام باقية</small><b>${num(T.daysLeft)}</b></div></div>`}
       </section>
+      ${startCard()}
       ${alerts.length ? `<section class="st-alerts">${alerts.slice(0, 3).map((a) => `<button class="st-alert ${a.pct >= 1 ? 'bad' : 'warn'}" data-nav-to="budgets"><span>${a.pct >= 1 ? 'تجاوزت' : 'وصلت ' + Math.round(a.pct * 100) + '٪ من'} ميزانية «${esc(a.cat)}»</span><b>${num(n0(a.spent))} من ${num(n0(a.lim))}</b></button>`).join('')}</section>` : ''}
       <section class="st-card"><div class="st-head"><h3>آخر ٧ أيام</h3><small>${num(n0(sum(expenses(C.dateStr(new Date(Date.now() - 6 * 864e5)), T.t))))} ${SYMB()}</small></div>${weekBars()}</section>
       <section class="st-grid">
@@ -130,8 +144,20 @@ export function register(ctx) {
       </section>
       <section class="st-card"><div class="st-head"><h3>آخر العمليات</h3><button class="link-btn" data-nav-to="history">الكل</button></div>
         ${recent.length ? `<ul class="st-list">${recent.map(row).join('')}</ul>` : '<div class="empty">لا توجد عمليات بعد.<br><button class="btn primary" style="margin-top:12px" data-action="quick-add">أضف أول عملية</button></div>'}</section>
-      <button class="st-total" data-nav-to="detail/balances"><small>الرصيد الإجمالي</small><b>${num(n2(total.total, cur))} <span class="sym">${SYMB()}</span></b><span aria-hidden="true">‹</span></button>
+      <button class="st-total" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>
     </div>`;
+  }
+  // بطاقة «ابدأ هنا»: ٣ خطوات وتختفي لما تكتمل
+  function startCard() {
+    const s = st(), d = S.data, nTx = d.transactions.filter((t) => !t.link).length;
+    const steps = [
+      { done: Number(s.monthly) > 0, label: 'حدد ميزانية الشهر', act: 'data-action="st-budget-total"' },
+      { done: nTx > 0, label: 'سجّل أول مصروف (زر + بالأسفل)', act: 'data-action="quick-add"' },
+      { done: (s.imported || []).length > 0, label: 'اربط Apple Pay (اختياري)', act: 'data-action="st-guide"' },
+    ];
+    if (steps[0].done && nTx >= 3) return '';
+    return `<section class="st-card st-start"><div class="st-head"><h3>ابدأ هنا</h3><small>${steps.filter((x) => x.done).length} من ${steps.length}</small></div>
+      <ol class="st-startlist">${steps.map((x) => `<li><button class="st-step ${x.done ? 'done' : ''}" ${x.act}><span class="st-check" aria-hidden="true">${x.done ? '✓' : ''}</span><span>${x.label}</span></button></li>`).join('')}</ol></section>`;
   }
   function animate() {
     const arc = document.querySelector('#v-home .st-arc');
@@ -178,6 +204,7 @@ export function register(ctx) {
       <div class="st-amt"><input id="stAmount" name="amount" class="st-amount" inputmode="decimal" enterkeyhint="done" placeholder="0" autocomplete="off" value="${esc(preset.amount || '')}" aria-label="المبلغ"><span class="st-cur" id="stCur">${esc(sym(acc(accountId)?.currency))}</span></div>
       <input id="stMerchant" name="merchant" list="stMerchants" maxlength="80" placeholder="التاجر أو الوصف (اختياري) مثل: ستاربكس" autocomplete="off" value="${esc(preset.merchant || '')}">
       <datalist id="stMerchants">${merchantsList().map((m) => `<option value="${esc(m)}"></option>`).join('')}</datalist>
+      ${(() => { const rm = recentMerchants(); return rm.length ? `<div class="st-recent" id="stRecent" aria-label="آخر التجار">${rm.map((r, i) => `<button type="button" class="st-rchip" data-ri="${i}"><b>${esc(r.merchant)}</b><small class="num">${esc(n0(r.amount))}</small></button>`).join('')}</div>` : ''; })()}
       <input type="hidden" name="category" value="${esc(preset.category || '')}">
       <div class="st-hint" id="stHint"></div>
       <div class="chips st-chips" id="stChips"></div>
@@ -189,7 +216,15 @@ export function register(ctx) {
       onReady: (body, form) => {
         setTimeout(() => $('stAmount')?.focus(), 250);
         $('stChips').addEventListener('click', (e) => { if (e.target.closest('[data-pick]')) { manual = true; $('stHint').textContent = ''; } });
-        $('stMoreBtn').onclick = () => { const ty = form.elements.type.value; closeSheet(); const b = document.createElement('button'); b.dataset.shortcut = ty === 'income' ? 'income' : 'expense'; b.hidden = true; document.body.append(b); b.click(); b.remove(); };
+        const rm = recentMerchants();
+        $('stRecent')?.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-ri]'); if (!b) return; const r = rm[Number(b.dataset.ri)];
+          form.elements.merchant.value = r.merchant; if (!form.elements.amount.value.trim()) form.elements.amount.value = String(r.amount);
+          if (form.elements.type.value !== 'expense') setPick(form, 'type', 'expense');
+          form.elements.category.value = r.category; manual = true; $('stHint').textContent = '✓ نفس تصنيف آخر مرة';
+          form.dispatchEvent(new Event('change', { bubbles: true })); $('stAmount').focus();
+        });
+        $('stMoreBtn').onclick = () => { const E = form.elements, m = E.merchant.value.trim(); closeSheet(); setTimeout(() => ctx.openTx({ type: E.type.value, amount: E.amount.value, accountId: E.accountId.value, category: E.category.value, merchant: m, note: m, date: E.date.value }), 260); };
         setPick(form, 'type', type);
       },
       onChange: (form) => {
@@ -197,6 +232,7 @@ export function register(ctx) {
         let cat = form.elements.category.value;
         if (!manual && ty === 'expense') { const sug = suggestCat(form.elements.merchant.value, ty); if (sug) { cat = sug; $('stHint').textContent = '✓ تصنيف تلقائي حسب التاجر'; } else if ($('stHint').textContent.startsWith('✓')) $('stHint').textContent = ''; }
         if (!cats.includes(cat)) cat = cats[0] || '';
+        if ($('stRecent')) $('stRecent').hidden = ty !== 'expense';
         if (ch.dataset.ty !== ty) { ch.innerHTML = cats.map((x) => pick('category', x, esc(x), 'chip')).join(''); ch.dataset.ty = ty; }
         setPick(form, 'category', cat);
         const a = acc(form.elements.accountId.value); if (a) $('stCur').textContent = sym(a.currency);
@@ -222,6 +258,7 @@ export function register(ctx) {
       if (before.cat < 1 && after >= 1) { msg = `تجاوزت ميزانية «${input.category}»`; err = true; }
       else if (before.cat < 0.8 && after >= 0.8) { msg = `انتبه: وصلت ${Math.round(after * 100)}٪ من ميزانية «${input.category}»`; err = true; }
       else if (T.mode === 'limit' && before.left.mode === 'limit' && before.left.left >= 0 && T.left < 0) { msg = 'تجاوزت حد اليوم'; err = true; }
+      else if (T.mode === 'limit' && T.left >= 0) msg = `تم الحفظ · باقي لك اليوم ${n0(T.left)} ${sym(disp())}`;
     }
     toast(msg, err);
   }
@@ -278,7 +315,7 @@ export function register(ctx) {
     let inc = 0; for (const t of S.data.transactions) if (t.type === 'income' && !t.excludeFromReports && !t.link && t.date >= f && t.date <= to) { const v = toDisp(t); if (v) inc += v; }
     const dim = Number(to.slice(8)), days = m === T.m ? T.day : dim, avg = exp / Math.max(1, days);
     const cs = Object.entries(byCat(l)).sort((a, b) => b[1] - a[1]), bud = st().budgets;
-    const mer = {}; for (const x of l) { const k = x.t.merchant || ''; if (k) mer[k] = (mer[k] || 0) + x.v; }
+    const mer = {}; for (const x of l) { const k = (x.t.merchant || x.t.note || '').trim(); if (k) mer[k] = (mer[k] || 0) + x.v; }
     const topM = Object.entries(mer).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const big = [...l].sort((a, b) => b.v - a.v).slice(0, 3);
     const dayTot = {}; for (const x of l) dayTot[x.t.date] = (dayTot[x.t.date] || 0) + x.v; const peak = Object.entries(dayTot).sort((a, b) => b[1] - a[1])[0];
@@ -390,15 +427,17 @@ export function register(ctx) {
       r.accountId = (r.src === 'pay' && s.cards[r.card] && active.some((a) => a.id === s.cards[r.card]) && s.cards[r.card]) || findAcc(r.accName)?.id || defAcc;
       if (!r.category && r.merchant) r.category = suggestCat(r.merchant, r.type) || '';
     });
-    const exist = new Set(d.transactions.map((t) => `${t.date}|${t.type}|${Number(t.amount).toFixed(2)}`));
-    const isDup = (r) => r.src === 'csv' && r.amount && exist.has(`${r.date}|${r.type}|${r.amount.toFixed(2)}`);
+    const exist = new Set(d.transactions.map((t) => `${t.date}|${t.type}|${Number(t.origAmount ?? t.amount).toFixed(2)}`));
+    const seenRow = new Set();
+    for (const r of rows) { const k = `${r.date}|${r.type}|${(r.amount || 0).toFixed(2)}|${norm(r.note || r.merchant)}`; r.dupFile = r.src === 'csv' && seenRow.has(k); seenRow.add(k); }
+    const isDup = (r) => r.src === 'csv' && r.amount && (r.dupFile || exist.has(`${r.date}|${r.type}|${r.amount.toFixed(2)}`));
     const SHOW = 150;
     const cat = (r) => { const cs = d.categories[r.type]; const v = cs.includes(r.category) ? r.category : cs.includes('أخرى') && r.type === 'expense' ? 'أخرى' : cs[0]; return `<select data-f="category" aria-label="التصنيف">${cs.map((c) => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`; };
     const line = (r, i) => `<div class="st-imp" data-i="${i}"><label class="st-imp-h"><input type="checkbox" data-f="on" ${r.amount && !isDup(r) ? 'checked' : ''}> <b>${esc(r.merchant || r.note || 'بدون وصف')}</b> <small>${esc(dateLabel(r.date))}${r.card ? ' · ' + esc(r.card) : ''}${isDup(r) ? ' · يبدو مكرر' : ''}</small></label>
       <div class="st-imp-f"><input data-f="amount" inputmode="decimal" placeholder="المبلغ" value="${r.amount ?? ''}" aria-label="المبلغ">${r.cur ? `<small>${esc(r.cur)}</small>` : ''}<select data-f="type" aria-label="النوع"><option value="expense" ${r.type === 'expense' ? 'selected' : ''}>مصروف</option><option value="income" ${r.type === 'income' ? 'selected' : ''}>دخل</option></select>${cat(r)}${active.length > 1 ? `<select data-f="acc" aria-label="الحساب">${active.map((a) => `<option value="${esc(a.id)}" ${a.id === r.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : ''}</div></div>`;
     const miss = rows.filter((r) => !r.amount).length;
     sheet(`مراجعة قبل الاستيراد (${rows.length})`, `${warn ? `<div class="notice">${esc(warn)}</div>` : ''}${miss ? `<div class="notice">${miss} عملية وصلت بدون مبلغ (يحصل أحيانًا من أبل). اكتب المبلغ أو ألغِ التحديد.</div>` : ''}
-      <div class="st-imp-list">${rows.slice(0, SHOW).map(line).join('')}${rows.length > SHOW ? `<p class="muted">و ${rows.length - SHOW} عملية أخرى تُستورد كما هي (بدون المكرر).</p>` : ''}</div>`, {
+      ${rows.some((r) => r.key) ? '<p class="muted">الدفعات غير المحددة ما تظهر مرة ثانية في الاستيراد القادم.</p>' : ''}${rows.some(isDup) ? '<p class="muted">العمليات التي تبدو مكررة غير محددة؛ حددها إن كانت فعلًا جديدة.</p>' : ''}<div class="st-imp-list">${rows.slice(0, SHOW).map(line).join('')}${rows.length > SHOW ? `<p class="muted">و ${rows.length - SHOW} عملية أخرى تُستورد كما هي (بدون المكرر).</p>` : ''}</div>`, {
       submit: 'استيراد المحدد',
       onSubmit: async () => {
         const picked = [];
@@ -410,7 +449,10 @@ export function register(ctx) {
         rows.slice(SHOW).forEach((r) => { if (r.amount && !isDup(r)) picked.push(r); });
         const ok = picked.filter((r) => r.amount > 0); if (!ok.length) throw new C.ValidationError('ما في عمليات محددة');
         let added = 0, failed = 0;
+        const reviewed = rows.filter((r) => r.key).map((r) => r.key);
         await commit((data) => {
+          // كل دفعة Apple Pay عُرضت في المراجعة تُعلَّم «مقروءة» حتى لا تتكرر في الاستيراد القادم (المحددة وغير المحددة)
+          if (reviewed.length) { const s0 = mut(data); s0.imported = [...new Set([...s0.imported, ...reviewed])].slice(-2000); }
           for (const r of ok) {
             try {
               const a = data.accounts.find((x) => x.id === r.accountId); let rate;
@@ -418,7 +460,6 @@ export function register(ctx) {
               C.addTransaction(data, { type: r.type, amount: r.amount, currency: rate ? r.cur : undefined, rate, accountId: r.accountId, category: r.category, note: r.note || r.merchant || '', date: r.date, merchant: r.merchant || '' });
               added++;
               const s2 = mut(data);
-              if (r.key) s2.imported = [...s2.imported, r.key].slice(-800);
               if (r.src === 'pay' && r.card) s2.cards[r.card] = r.accountId;
               if (r.merchant && r.type === 'expense') { const k = mkey(r.merchant); if (k) s2.merchants[k] = r.category; }
             } catch { failed++; }

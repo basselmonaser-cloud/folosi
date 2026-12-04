@@ -1,6 +1,6 @@
 // فلوسي — منطق البيانات (بدون واجهة). كل الدوال هنا قابلة للاختبار في Node.
 export const SCHEMA = 5;
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '4.1.0';
 
 export const STORAGE_KEYS = Object.freeze({
   data: 'folosi_v2',            // المفتاح الأصلي — لا يتغير حفاظًا على بيانات المستخدمين
@@ -467,6 +467,9 @@ function txFields(data, input) {
   const category = text(input.category, 60) || (type === 'income' ? 'دخل آخر' : 'أخرى');
   const f = { type, amount, currency: acc.currency, accountId: acc.id, category, note: text(input.note, 300), date };
   if (origCurrency !== acc.currency) Object.assign(f, { origAmount, origCurrency, rate });
+  // 4.1: اسم التاجر — حقل اختياري يُحفظ فقط إن وُجد (لا يغيّر شكل العمليات القديمة)
+  const merchant = text(input.merchant, 80);
+  if (merchant) f.merchant = merchant;
   return f;
 }
 export function findDuplicate(data, input, now = Date.now(), windowMs = 120000) {
@@ -879,10 +882,10 @@ export function removeCategory(data, type, name) {
 // ---------- تصدير ----------
 export function toCSV(data) {
   const accName = (id) => data.accounts.find((a) => a.id === id)?.name || '';
-  const rows = [['التاريخ', 'النوع', 'الحساب', 'التصنيف', 'المبلغ', 'العملة', 'المبلغ الأصلي', 'العملة الأصلية', 'ملاحظة', 'ضمن التقارير']];
+  const rows = [['التاريخ', 'النوع', 'الحساب', 'التصنيف', 'المبلغ', 'العملة', 'المبلغ الأصلي', 'العملة الأصلية', 'ملاحظة', 'ضمن التقارير', 'التاجر']];
   for (const t of [...data.transactions].sort((a, b) => a.date.localeCompare(b.date)))
-    rows.push([t.date, t.type === 'income' ? 'دخل' : 'مصروف', accName(t.accountId), t.category, t.amount, t.currency, t.origAmount ?? '', t.origCurrency ?? '', t.note, t.excludeFromReports ? 'لا' : 'نعم']);
-  for (const t of data.transfers) rows.push([t.date, 'تحويل', `${accName(t.from)} ← ${accName(t.to)}`, '', t.fromAmount, t.fromCurrency || '', t.toAmount, t.toCurrency || '', t.note, 'لا']);
+    rows.push([t.date, t.type === 'income' ? 'دخل' : 'مصروف', accName(t.accountId), t.category, t.amount, t.currency, t.origAmount ?? '', t.origCurrency ?? '', t.note, t.excludeFromReports ? 'لا' : 'نعم', t.merchant || '']);
+  for (const t of data.transfers) rows.push([t.date, 'تحويل', `${accName(t.from)} ← ${accName(t.to)}`, '', t.fromAmount, t.fromCurrency || '', t.toAmount, t.toCurrency || '', t.note, 'لا', '']);
   // منع حقن الصيغ في Excel
   const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   return '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
