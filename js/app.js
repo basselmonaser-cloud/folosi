@@ -10,6 +10,7 @@ import * as UIW from './ui-wealth.js';
 import * as Wm from './wealth.js';
 import * as UIM from './ui-more.js';
 import * as UIH from './ui-home.js';
+import * as UIS from './ui-studio.js';
 import { BETA } from './config.js';
 
 const K = C.STORAGE_KEYS;
@@ -401,14 +402,14 @@ function openTx(preset = {}, editId = null) {
     <div class="seg" role="group" aria-label="نوع العملية">${pick('type', 'expense', 'مصروف', 'out')}${pick('type', 'income', 'دخل', 'in')}</div>
     <input type="hidden" name="type" value="${type}">
     <label for="fAmount">المبلغ (مطلوب)</label>
-    <div class="grid2" style="grid-template-columns:2fr 1fr"><input id="fAmount" name="amount" class="amount-input" inputmode="decimal" enterkeyhint="done" placeholder="0" required value="${t ? esc(t.origAmount ?? t.amount) : ''}">
+    <div class="grid2" style="grid-template-columns:2fr 1fr"><input id="fAmount" name="amount" class="amount-input" inputmode="decimal" enterkeyhint="done" placeholder="0" required value="${t ? esc(t.origAmount ?? t.amount) : esc(preset.amount || '')}">
       <select name="currency" aria-label="العملة">${currencyOptions(t?.origCurrency || accCur, { only: [...new Set([accCur, ...d.accounts.map((a) => a.currency), ...C.COMMON_CURRENCIES])], short: true })}</select></div>
     <label>الحساب</label><select name="accountId">${accountOptions(accountId)}</select>
     <div id="rateBox" hidden><label for="fRate" id="rateLabel">سعر التحويل</label><input id="fRate" name="rate" inputmode="decimal"><div class="hint" id="rateHint"></div></div>
-    <label>التصنيف</label><input type="hidden" name="category" value="${esc(t?.category || '')}"><div class="chips" id="catChips"></div>
+    <label>التصنيف</label><input type="hidden" name="category" value="${esc(t?.category || preset.category || '')}"><input type="hidden" name="merchant" value="${esc(t?.merchant || preset.merchant || '')}"><div class="chips" id="catChips"></div>
     <input name="newCategory" id="newCat" placeholder="اسم التصنيف الجديد" maxlength="40" hidden style="margin-top:8px">
-    <div class="grid2"><div><label for="fDate">التاريخ</label><input id="fDate" type="date" name="date" value="${esc(t?.date || C.today())}"></div>
-      <div><label for="fNote">ملاحظة (اختياري)</label><input id="fNote" name="note" maxlength="300" value="${esc(t?.note || '')}"></div></div>`, {
+    <div class="grid2"><div><label for="fDate">التاريخ</label><input id="fDate" type="date" name="date" value="${esc(t?.date || preset.date || C.today())}"></div>
+      <div><label for="fNote">ملاحظة (اختياري)</label><input id="fNote" name="note" maxlength="300" value="${esc(t?.note || preset.note || '')}"></div></div>`, {
     submit: t ? 'حفظ التعديل' : 'حفظ العملية',
     onReady: (body, form) => { setPick(form, 'type', type); setTimeout(() => !t && $('fAmount')?.focus(), 250); },
     onChange: (form) => {
@@ -433,7 +434,7 @@ function openTx(preset = {}, editId = null) {
     onSubmit: async (v) => {
       let category = v.category;
       if (category === '__new') { category = (v.newCategory || '').trim(); if (!category) throw new C.ValidationError('اكتب اسم التصنيف الجديد'); }
-      const input = { type: v.type, amount: v.amount, currency: v.currency, rate: C.parseAmount(v.rate), accountId: v.accountId, category, note: v.note, date: v.date };
+      const input = { type: v.type, amount: v.amount, currency: v.currency, rate: C.parseAmount(v.rate), accountId: v.accountId, category, note: v.note, date: v.date, merchant: v.merchant };
       if (!t) {
         const dup = C.findDuplicate(d, input);
         if (dup && !(await confirmBox({ title: 'عملية مشابهة', text: `سجلت قبل قليل عملية بنفس المبلغ والتصنيف والحساب. هل تريد تسجيلها مرة أخرى؟`, ok: 'تسجيل مرة أخرى' }))) return false;
@@ -1667,9 +1668,9 @@ async function start(data, raw) {
 }
 // ---------- سياق الوحدات الإضافية ----------
 const CTX = { S, $, esc, money, plain, nf, sym, toast, sheet, closeSheet, confirmBox, modal, commit, save, render, go, head, icon, acc, accountOptions, currencyOptions,
-  dt, dateLabel, monthLabel, disp, errText, download, missingNote, pick, setPick, rateHint, curName, renderBanners, C, Store, B,
+  dt, dateLabel, monthLabel, disp, errText, download, missingNote, pick, setPick, rateHint, curName, renderBanners, C, Store, B, openTx: (p) => openTx(p),
   runAction: (action, id) => { const b = document.createElement('button'); b.dataset.action = action; b.dataset.id = id; b.hidden = true; document.body.append(b); b.click(); b.remove(); } };
-for (const mod of [UIX, UIW, UIM, UIH]) {
+for (const mod of [UIX, UIW, UIM, UIH, UIS]) {
   const r = mod.register(CTX);
   for (const v of Object.keys(r.views || {})) if (!$('v-' + v)) { const sec = document.createElement('section'); sec.className = 'view'; sec.id = 'v-' + v; document.querySelector('main').append(sec); } Object.assign(EXT.views, r.views || {}); Object.assign(EXT.actions, r.actions || {}); Object.assign(EXT.nav, r.nav || {}); }
 async function boot() {
