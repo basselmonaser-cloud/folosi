@@ -13,7 +13,7 @@ export function register(ctx) {
   const { S, $, esc, nf, sym, commit, closeSheet, sheet, C, icon, dateLabel, curName } = ctx;
   const N = (v, c) => `${v < 0 ? '−' : ''}${nf(c).format(Math.abs(v))}`;
   const amt = (v, c, sign = false) => `<span class="num">${sign && v > 0 ? '+' : ''}${N(v, c)}</span> <span class="hs-sym">${esc(sym(c))}</span>`;
-  const style = () => (HOME_STYLES[S.data?.settings.homeStyle] ? S.data.settings.homeStyle : 'studio');
+  const style = () => (HOME_STYLES[S.data?.settings.homeStyle] ? S.data.settings.homeStyle : 'classic');
 
   // ---------- البيانات (قراءة فقط) ----------
   function model() {
