@@ -456,3 +456,17 @@ html:has(body.home-b) { background: #0C0E11; }
 .st-check { width: 26px; height: 26px; border-radius: 13px; border: 2px solid var(--line); display: grid; place-items: center; font-size: 14px; font-weight: 700; flex: none; }
 .st-step.done .st-check { background: var(--st-good); border-color: var(--st-good); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .st > * { animation: none !important; } }
+
+/* 4.2: الوضع البسيط — يخفي المزايا المتقدمة من التنقل فقط */
+.nav-simple { display: none !important; }
+body.simple .nav-simple { display: flex !important; }
+body.simple .bottom-nav [data-nav="wealth"] { display: none !important; }
+body.simple :is(#v-more, #v-home) :is([data-nav-to="wealth"], [data-nav-to="gold"], [data-nav-to="gold-calc"], [data-nav-to="stocks"], [data-nav-to="investments"], [data-nav-to="zakat"], [data-nav-to="performance"], [data-nav-to="clients"], [data-shortcut="clients"]),
+body.simple #v-home :is(.nw-card, .hs-card[data-nav-to="wealth"]) { display: none !important; }
+/* 4.2: أقسام الإعدادات */
+.set-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 10px; margin-bottom: 4px; background: var(--bg); scrollbar-width: none; }
+.set-nav::-webkit-scrollbar { display: none; }
+.set-chip { flex: none; min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 14.5px; cursor: pointer; }
+#v-settings .card { scroll-margin-top: 64px; }
+.st-split-row { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; margin-bottom: 8px; }
+.st-split-row select, .st-split-row input { min-height: 46px; }

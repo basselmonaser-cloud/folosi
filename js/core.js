@@ -1,6 +1,6 @@
 // فلوسي — منطق البيانات (بدون واجهة). كل الدوال هنا قابلة للاختبار في Node.
 export const SCHEMA = 5;
-export const APP_VERSION = '4.1.0';
+export const APP_VERSION = '4.2.0';
 
 export const STORAGE_KEYS = Object.freeze({
   data: 'folosi_v2',            // المفتاح الأصلي — لا يتغير حفاظًا على بيانات المستخدمين
@@ -471,6 +471,22 @@ function txFields(data, input) {
   const merchant = text(input.merchant, 80);
   if (merchant) f.merchant = merchant;
   return f;
+}
+// 4.2: تقسيم مصروف/دخل على أكثر من تصنيف — العملية الأصلية تبقى بأول جزء، والباقي عمليات جديدة بنفس الحساب والتاريخ.
+// المجموع يجب أن يساوي المبلغ الأصلي بالضبط، فالرصيد لا يتغير. حقل splitOf اختياري يربط الأجزاء بالأصل.
+export function splitTransaction(data, id, parts) {
+  const t = data.transactions.find((x) => x.id === id) || fail('العملية غير موجودة');
+  if (t.link) fail('العملية مرتبطة بدفعة أو أصل ولا يمكن تقسيمها');
+  if (t.origCurrency) fail('لا يمكن تقسيم عملية بعملة أخرى — عدّلها أولًا');
+  const cats = data.categories[t.type] || [];
+  const ps = (parts || []).map((p) => ({ category: text(p.category, 60) || fail('اختر تصنيفًا لكل جزء'), amount: requireAmount(p.amount, t.currency) }));
+  if (ps.length < 2) fail('التقسيم يحتاج جزأين على الأقل');
+  for (const p of ps) if (!cats.includes(p.category)) fail(`التصنيف «${p.category}» غير موجود`);
+  const total = round(ps.reduce((s, p) => s + p.amount, 0), t.currency);
+  if (Math.abs(total - t.amount) > 0.001) fail(`مجموع الأجزاء ${total} لا يساوي مبلغ العملية ${t.amount}`);
+  t.amount = ps[0].amount; t.category = ps[0].category; touch(t);
+  const added = ps.slice(1).map((p) => { const n = { ...t, id: uid(), created: Date.now(), amount: p.amount, category: p.category, splitOf: t.id }; delete n.updated; data.transactions.push(n); return n; });
+  return [t, ...added];
 }
 export function findDuplicate(data, input, now = Date.now(), windowMs = 120000) {
   const n = parseAmount(input.amount);

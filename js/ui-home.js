@@ -115,7 +115,7 @@ export function register(ctx) {
   function chooser() {
     const cur = style();
     sheet('واجهة الرئيسية', `<p class="muted">اختر شكل الصفحة الرئيسية. يمكنك التغيير في أي وقت؛ لا يتغير شيء في بياناتك أو أرصدتك.</p>
-      <div class="hs-choices">${Object.entries(HOME_STYLES).map(([k, v]) => `<button class="origin-opt hs-choice" data-hs="${k}" aria-pressed="${k === cur}"><b>${esc(v.name)}</b><small>${esc(v.desc)}</small></button>`).join('')}</div>`);
+      <div class="hs-choices">${Object.entries(HOME_STYLES).filter(([k]) => !ctx.homeStylesAllowed?.() || ctx.homeStylesAllowed().includes(k) || k === cur).map(([k, v]) => `<button class="origin-opt hs-choice" data-hs="${k}" aria-pressed="${k === cur}"><b>${esc(v.name)}</b><small>${esc(v.desc)}</small></button>`).join('')}</div>`);
     document.querySelectorAll('#sheet [data-hs]').forEach((b) => (b.onclick = async () => { await commit((d) => { d.settings.homeStyle = b.dataset.hs; }, null, { history: false }); closeSheet(); ctx.render(); }));
   }
   return { actions: { 'home-style': chooser } };
