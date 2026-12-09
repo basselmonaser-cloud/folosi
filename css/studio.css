@@ -8,8 +8,8 @@
 @keyframes stUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 .st-top { display: flex; align-items: flex-end; justify-content: space-between; margin: 2px 0 12px; }
-.st-h { font-size: 26px; font-weight: 700; letter-spacing: -.2px; }
-.st-rec { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); letter-spacing: .6px; }
+.st-h { font-size: calc(26px * var(--fz, 1)); font-weight: 700; letter-spacing: -.2px; }
+.st-rec { display: inline-flex; align-items: center; gap: 7px; font-size: calc(12px * var(--fz, 1)); color: var(--muted); letter-spacing: .6px; }
 .st-rec i { width: 8px; height: 8px; border-radius: 50%; background: var(--st-red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-red) 25%, transparent); animation: stRec 1.6s ease-in-out infinite; }
 @keyframes stRec { 50% { opacity: .35; } }
 .st-tools { display: flex; gap: 6px; }
@@ -29,12 +29,12 @@
 .st-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 22%; }
 .st-big { font-size: clamp(40px, 13vw, 58px); font-weight: 700; line-height: 1.05; letter-spacing: -1px; white-space: nowrap; }
 .st-big .sym { font-size: .32em; margin-inline-start: 6px; font-weight: 500; opacity: .8; }
-.st-sub { font-size: 13px; }
-.st-phrase { margin: 4px 0 12px; font-size: 14px; color: var(--st-dim); }
+.st-sub { font-size: calc(13px * var(--fz, 1)); }
+.st-phrase { margin: 4px 0 12px; font-size: calc(14px * var(--fz, 1)); color: var(--st-dim); }
 .st-hero.good .st-phrase { color: var(--st-green); } .st-hero.warn .st-phrase { color: var(--st-gold); } .st-hero.bad .st-phrase { color: var(--st-red); }
 .st-mini { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(255, 255, 255, .09); padding-top: 12px; gap: 6px; }
-.st-mini div { display: flex; flex-direction: column; gap: 2px; } .st-mini b { font-size: 17px; } .st-mini b.bad { color: var(--st-red); }
-.st-cta { border: 0; border-radius: 14px; background: var(--st-gold); color: #1a1405; font-weight: 700; padding: 12px 22px; min-height: 46px; cursor: pointer; font-size: 15px; transition: transform .15s; }
+.st-mini div { display: flex; flex-direction: column; gap: 2px; } .st-mini b { font-size: calc(17px * var(--fz, 1)); } .st-mini b.bad { color: var(--st-red); }
+.st-cta { border: 0; border-radius: 14px; background: var(--st-gold); color: #1a1405; font-weight: 700; padding: 12px 22px; min-height: 46px; cursor: pointer; font-size: calc(15px * var(--fz, 1)); transition: transform .15s; }
 .st-cta:active { transform: scale(.96); }
 .st-rep { padding-top: 20px; margin-top: 4px; } .st-rep .st-big { margin: 6px 0 0; }
 
@@ -69,7 +69,7 @@
 
 /* بلاطات */
 .st-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-.st-tile { display: flex; flex-direction: column; align-items: center; gap: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 4px; font: inherit; font-size: 12.5px; color: var(--ink); cursor: pointer; min-height: 78px; transition: transform .15s; text-align: center; }
+.st-tile { display: flex; flex-direction: column; align-items: center; gap: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 4px; font: inherit; font-size: calc(12.5px * var(--fz, 1)); color: var(--ink); cursor: pointer; min-height: 78px; transition: transform .15s; text-align: center; }
 .st-tile:active, .st-row:active { transform: scale(.96); }
 .st-tools .i { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .st-tile .i { width: 22px; height: 22px; color: var(--st-gold); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -79,21 +79,21 @@
 
 /* الإضافة السريعة */
 .st-amt { position: relative; margin: 14px 0 10px; }
-.st-amount, input.st-amount { width: 100%; font-size: 46px; font-weight: 700; text-align: center; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; background: transparent; padding: 6px 54px; color: var(--ink); direction: ltr; }
+.st-amount, input.st-amount { width: 100%; font-size: calc(46px * var(--fz, 1)); font-weight: 700; text-align: center; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; background: transparent; padding: 6px 54px; color: var(--ink); direction: ltr; }
 .st-amount:focus { outline: none; border-bottom-color: var(--st-gold); }
-.st-cur { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 15px; }
+.st-cur { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: calc(15px * var(--fz, 1)); }
 .st-chips { margin-top: 10px; max-height: 154px; overflow-y: auto; }
-.st-hint { font-size: 13px; color: var(--good); min-height: 18px; margin-top: 6px; }
+.st-hint { font-size: calc(13px * var(--fz, 1)); color: var(--good); min-height: 18px; margin-top: 6px; }
 .st-file { justify-content: center; margin-top: 8px; cursor: pointer; }
 
 /* الاستيراد */
 .st-imp { border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin-bottom: 8px; background: var(--surface-2); }
 .st-imp-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .st-imp-f { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
-.st-imp-f input, .st-imp-f select { flex: 1 1 44%; min-width: 0; padding: 8px; font-size: 14px; }
+.st-imp-f input, .st-imp-f select { flex: 1 1 44%; min-width: 0; padding: 8px; font-size: calc(14px * var(--fz, 1)); }
 .st-imp-list { max-height: 52vh; overflow-y: auto; }
 .st-steps { padding-inline-start: 22px; line-height: 1.9; } .st-steps li { margin-bottom: 8px; }
-code { direction: ltr; unicode-bidi: isolate; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 13px; word-break: break-all; }
+code { direction: ltr; unicode-bidi: isolate; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: calc(13px * var(--fz, 1)); word-break: break-all; }
 
 /* زر الإضافة العائم */
 .bottom-nav .nav-add { width: 62px; height: 62px; border-radius: 50%; transform: translateY(-18px); background: var(--st-panel); color: var(--st-gold); border: 0;

@@ -253,7 +253,11 @@ function renderBanners() {
     if (days > 7 && Date.now() > snooze && S.data.transactions.length >= 5) b.push(`<div class="notice" id="backupNag"><b>${last ? `آخر نسخة خارج الجهاز قبل ${Math.floor(days)} يوم.` : 'ما عندك نسخة احتياطية خارج هذا الجهاز.'}</b> لو ضاع الجوال أو انمسح التطبيق تضيع بياناتك. احفظ نسخة مشفرة في iCloud أو الملفات.<div class="actions"><button class="btn primary small" data-action="export-enc">احفظ نسخة الآن</button><button class="btn small" data-action="backup-snooze">ذكّرني بعدين</button></div></div>`);
   }
   if (S.drivePending && Drive.configured() && S.view === 'home') b.push(`<div class="notice info">النسخ التلقائي إلى Google Drive متوقف حتى تجدد الاتصال (الجلسة تنتهي بعد ساعة أو عند إغلاق التطبيق).<div class="actions"><button class="btn small primary" data-action="drive-backup">تجديد ونسخ الآن</button></div></div>`);
-  $('banners').innerHTML = b.join('');
+  // هدوء: الأخطاء تظهر كلها، وغيرها تنبيه واحد مع زر «عرض الباقي»
+  const prio = (x) => (x.includes('apply-update') ? 0 : x.includes('id="backupNag"') ? 1 : 2);
+  const errs = b.filter((x) => x.includes('notice err')), rest = b.filter((x) => !x.includes('notice err')).sort((x, y) => prio(x) - prio(y));
+  const shown = S.bannersAll ? rest : rest.slice(0, 1);
+  $('banners').innerHTML = errs.concat(shown).join('') + (!S.bannersAll && rest.length > 1 ? `<button class="banner-more" data-action="banners-all">عرض ${rest.length - 1} ${rest.length - 1 === 1 ? 'تنبيه آخر' : 'تنبيهات أخرى'}</button>` : '');
 }
 
 // ---------- الرئيسية ----------
@@ -988,6 +992,9 @@ function renderSettings() {
   $('v-settings').innerHTML = `${head('الإعدادات')}
     <nav class="set-nav" aria-label="أقسام الإعدادات">${[['set-look', 'المظهر'], ['set-cur', 'العملة'], ['set-lock', 'القفل'], ['set-backup', 'النسخ'], ['set-adv', 'متقدم']].map(([i, l]) => `<button class="set-chip" data-jump="${i}">${l}</button>`).join('')}</nav>
     <div class="card" id="set-look"><h3>المظهر</h3><label for="themeSel">طريقة العرض</label><select id="themeSel"><option value="system">تلقائي — حسب الجهاز</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
+      <label>لون التطبيق</label><div class="set-swatches" id="accentSw" role="group" aria-label="لون التطبيق">${[['', 'أزرق', '#1f6fe5'], ['green', 'أخضر هادئ', '#0f8a5f'], ['violet', 'بنفسجي', '#6a4fd6'], ['gold', 'ذهبي', '#a8741a'], ['slate', 'رمادي أنيق', '#3c4a5e']].map(([k, l, c]) => `<button type="button" class="set-sw" data-accent="${k}" style="background:${c}" aria-label="${l}" aria-pressed="${(Store.lsGet('folosi_ui_accent_v1') || '') === k}"></button>`).join('')}</div>
+      <label for="fzSel">حجم الكتابة</label><select id="fzSel"><option value="1">عادي</option><option value="1.1">كبير</option><option value="1.2">كبير جدًا</option></select>
+      <label for="fontSel">الخط</label><select id="fontSel"><option value="">فلوسي (IBM Plex العربي)</option><option value="tajawal">تجوّل (واضح وخفيف)</option><option value="system">خط الجوال (SF Arabic)</option></select>
       <div class="actions"><button class="btn small" data-action="home-style">واجهة الرئيسية</button><button class="btn small" data-action="edit-shortcuts">تخصيص الاختصارات</button><button class="btn small" data-action="categories">إدارة التصنيفات</button></div></div>
 
     <div class="card" id="set-cur"><h3>العملة وأسعار الصرف</h3><label for="curSel">عملة العرض الأساسية</label><select id="curSel">${currencyOptions(cur)}</select>
@@ -1035,6 +1042,10 @@ function renderSettings() {
 
     <div class="card" style="border-color:var(--bad)"><h3 class="bad">حذف جميع بياناتي</h3><p class="muted" style="font-size:14px">يحذف كل البيانات المالية من هذا الجهاز. لا يحذف النسخ الموجودة على Google Drive أو الملفات التي نزّلتها.</p><button class="btn danger" data-action="wipe">حذف جميع بياناتي</button></div>`;
   $('themeSel').value = theme;
+  const ui = (key, val, attr) => { try { if (val) localStorage.setItem(key, val); else localStorage.removeItem(key); } catch {} const r = document.documentElement; if (attr === 'fz') { if (val && val !== '1') r.style.setProperty('--fz', val); else r.style.removeProperty('--fz'); } else if (val) r.setAttribute('data-' + attr, val); else r.removeAttribute('data-' + attr); updateThemeColor(); };
+  $('fzSel').value = Store.lsGet('folosi_ui_fz_v1') || '1'; $('fzSel').onchange = (e) => ui('folosi_ui_fz_v1', e.target.value === '1' ? '' : e.target.value, 'fz');
+  $('fontSel').value = Store.lsGet('folosi_ui_font_v1') || ''; $('fontSel').onchange = (e) => ui('folosi_ui_font_v1', e.target.value, 'font');
+  $('accentSw').onclick = (e) => { const b = e.target.closest('[data-accent]'); if (!b) return; ui('folosi_ui_accent_v1', b.dataset.accent, 'accent'); $('accentSw').querySelectorAll('[data-accent]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); };
   $('themeSel').onchange = (e) => applyTheme(e.target.value);
   $('curSel').onchange = (e) => commit((dd) => { dd.settings.displayCurrency = e.target.value; }, 'تم تغيير عملة العرض', { history: false });
   $('lockGrace') && ($('lockGrace').onchange = (e) => commit((dd) => { dd.settings.lockGrace = Number(e.target.value); }, 'تم', { history: false }));
@@ -1570,6 +1581,7 @@ document.addEventListener('click', async (e) => {
       case 'export-json': if (S.session && !(await confirmBox({ title: 'نسخة غير مشفرة', text: 'هذا الملف يمكن لأي شخص قراءته. يفضل النسخة المشفرة. هل تريد المتابعة؟', ok: 'تنزيل' }))) return; return exportPlain();
       case 'export-enc': return exportEncrypted();
       case 'backup-snooze': Store.lsSet('folosi_backup_snooze', new Date(Date.now() + 3 * 864e5).toISOString()); return renderBanners();
+      case 'banners-all': S.bannersAll = true; return renderBanners();
       case 'export-csv': download(`folosi-${C.today()}.csv`, C.toCSV(S.data), 'text/csv;charset=utf-8'); return;
       case 'undo-restore': return undoRestore();
       case 'retry-save': return save();

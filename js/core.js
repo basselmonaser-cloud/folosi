@@ -1,6 +1,6 @@
 // فلوسي — منطق البيانات (بدون واجهة). كل الدوال هنا قابلة للاختبار في Node.
 export const SCHEMA = 5;
-export const APP_VERSION = '4.3.0';
+export const APP_VERSION = '4.4.0';
 
 export const STORAGE_KEYS = Object.freeze({
   data: 'folosi_v2',            // المفتاح الأصلي — لا يتغير حفاظًا على بيانات المستخدمين

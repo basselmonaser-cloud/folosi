@@ -150,12 +150,7 @@ export function register(ctx) {
       ${subsCard()}
       ${alerts.length ? `<section class="st-alerts">${alerts.slice(0, 3).map((a) => `<button class="st-alert ${a.pct >= 1 ? 'bad' : 'warn'}" data-nav-to="budgets"><span>${a.pct >= 1 ? 'تجاوزت' : 'وصلت ' + Math.round(a.pct * 100) + '٪ من'} ميزانية «${esc(a.cat)}»</span><b>${num(n0(a.spent))} من ${num(n0(a.lim))}</b></button>`).join('')}</section>` : ''}
       <section class="st-card"><div class="st-head"><h3>آخر ٧ أيام</h3><small>${num(n0(sum(expenses(C.dateStr(new Date(Date.now() - 6 * 864e5)), T.t))))} ${SYMB()}</small></div>${weekBars()}${(() => { const w = weekInsight(); return w ? `<p class="st-insight">${esc(w)}</p>` : ''; })()}</section>
-      <section class="st-grid">
-        <button class="st-tile" data-nav-to="budgets"><span>${icon('i-target')}</span>الميزانيات</button>
-        <button class="st-tile" data-nav-to="monthreport"><span>${icon('i-chart')}</span>تقرير الشهر</button>
-        <button class="st-tile" data-action="st-import"><span>${icon('i-arrow-in')}</span>استيراد</button>
-        <button class="st-tile" data-action="st-guide"><span>${icon('i-wallet')}</span>تسجيل تلقائي</button>
-      </section>
+      <section class="st-links"><button class="link-btn" data-nav-to="budgets">الميزانيات</button><span aria-hidden="true">·</span><button class="link-btn" data-nav-to="monthreport">تقرير الشهر</button><span aria-hidden="true">·</span><button class="link-btn" data-action="st-import">استيراد</button></section>
       <section class="st-card"><div class="st-head"><h3>آخر العمليات</h3><button class="link-btn" data-nav-to="history">الكل</button></div>
         ${recent.length ? `<ul class="st-list">${recent.map(row).join('')}</ul>` : '<div class="empty">لا توجد عمليات بعد.<br><button class="btn primary" style="margin-top:12px" data-action="quick-add">أضف أول عملية</button></div>'}</section>
       <button class="st-total" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>

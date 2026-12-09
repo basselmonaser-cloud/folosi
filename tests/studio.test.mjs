@@ -16,7 +16,7 @@ test('التاجر حقل اختياري: يُحفظ إن وُجد فقط، وا
   const up = C.upgrade(JSON.parse(JSON.stringify(d)));
   assert.deepEqual(up.transactions, d.transactions, 'الترقية لا تمس العمليات');
   assert.deepEqual(C.upgrade(JSON.parse(JSON.stringify(up))), up, 'الترقية ثابتة');
-  assert.equal(C.APP_VERSION, '4.3.0');
+  assert.equal(C.APP_VERSION, '4.4.0');
 });
 
 test('تصدير CSV: عمود التاجر في النهاية دون تغيير ترتيب الأعمدة القديمة', () => {
@@ -28,9 +28,9 @@ test('تصدير CSV: عمود التاجر في النهاية دون تغيي�
   assert.match(lines[2], /"'=UBER"$/, 'حماية من حقن الصيغ في عمود التاجر أيضًا');
 });
 
-test('Service Worker 4.3.0 يخزن وحدة الاستوديو، ولا صوت في الواجهة', () => {
+test('Service Worker 4.4.0 يخزن وحدة الاستوديو، ولا صوت في الواجهة', () => {
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /const VERSION = '4\.3\.0'/);
+  assert.match(sw, /const VERSION = '4\.4\.0'/);
   assert.match(sw, /'\.\/js\/ui-studio\.js'/);
   const src = fs.readFileSync(new URL('../js/ui-studio.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /AudioContext|new Audio|\.play\(/);
