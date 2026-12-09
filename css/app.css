@@ -470,3 +470,13 @@ body.simple #v-home :is(.nw-card, .hs-card[data-nav-to="wealth"]) { display: non
 #v-settings .card { scroll-margin-top: 64px; }
 .st-split-row { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; margin-bottom: 8px; }
 .st-split-row select, .st-split-row input { min-height: 46px; }
+
+/* 4.3 — لوحة أرقام الإدخال السريع */
+.st-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 6px;direction:ltr}
+.st-key{min-height:52px;border-radius:14px;border:1px solid var(--line,rgba(127,127,127,.25));background:var(--card,rgba(127,127,127,.08));color:inherit;font:600 22px/1 inherit;font-variant-numeric:tabular-nums;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s ease,background .12s ease}
+.st-key:active{transform:scale(.95);background:rgba(127,127,127,.2)}
+.st-key.del{font-size:20px}
+.st-key:focus-visible{outline:2px solid var(--st-good,#2fbf71);outline-offset:2px}
+@media (max-height:700px){.st-key{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.st-key{transition:none}}
+.st-insight{margin:10px 2px 0;font-size:15px;line-height:1.7;opacity:.92}

@@ -401,7 +401,8 @@ test('10. النسخ الاحتياطي المشفر والاستعادة (بي�
   const [dl] = await Promise.all([page.waitForEvent('download'), s.locator('button[type=submit]').click()]);
   const file = path.join(os.tmpdir(), 'folosi-test-backup.json'); await dl.saveAs(file);
   const raw = fs.readFileSync(file, 'utf8');
-  assert.ok(!raw.includes('سري-تجريبي') && !raw.includes('777'), 'الملف مشفر');
+  // لا نبحث عن «777» وحدها: النص المشفر base64 عشوائي وقد يحتويها صدفة (سبب فشل متقطع)
+  assert.ok(!raw.includes('سري-تجريبي') && !/"amount"\s*:\s*777/.test(raw) && !raw.includes('هدية'), 'الملف مشفر');
   // تغيير البيانات ثم الاستعادة
   await addTx(page, { amount: '5', category: 'أخرى' });
   await page.evaluate(() => (location.hash = '#/settings'));
@@ -1979,7 +1980,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.2\.0/);
+  assert.match(cache, /4\.3\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2113,6 +2114,37 @@ test('4.2 تقسيم مصروف من الواجهة مع تراجع، وبطاق
   assert.match(await page.locator('#v-home .st-subs').innerText(), /Shahid/i);
   await page.click('#v-home [data-action="st-subs-seen"]');
   await page.waitForSelector('#v-home .st-subs', { state: 'detached' });
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+// ================= 4.3: لوحة الأرقام + جملة الأسبوع =================
+test('4.3 لوحة الأرقام: تكتب المبلغ بالضغط، فاصلة واحدة وخانتان، مسح، وتحفظ العملية بلا لوحة مفاتيح النظام', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'بنك-لوحة', 5000);
+  await page.click('.nav-add'); await page.waitForSelector('#sheet #stPad');
+  assert.equal(await page.getAttribute('#stAmount', 'inputmode'), 'none');
+  const key = (k) => page.click(`#stPad [data-k="${k}"]`);
+  for (const k of ['1', '2', '.', '5', '.', '7', '9']) await key(k);
+  assert.equal(await page.inputValue('#stAmount'), '12.57', 'فاصلة واحدة وخانتان فقط');
+  await key('⌫'); await key('⌫'); assert.equal(await page.inputValue('#stAmount'), '12.');
+  await key('⌫'); await key('⌫'); await key('⌫'); assert.equal(await page.inputValue('#stAmount'), '');
+  await key('.'); assert.equal(await page.inputValue('#stAmount'), '0.');
+  await key('0'); await key('5'); assert.equal(await page.inputValue('#stAmount'), '0.05');
+  await page.fill('#stAmount', ''); for (const k of ['4', '5']) await key(k);
+  await page.fill('#stMerchant', 'ستاربكس');
+  await page.click('#sheet button[type=submit]'); await sheetClosed(page);
+  const d = await state(page); assert.equal(d.transactions.at(-1).amount, 45); assert.equal(d.transactions.at(-1).merchant, 'ستاربكس');
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.3 الرئيسية: جملة تفسيرية للأسبوع تقارن بالأسبوع الماضي', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'بنك-أسبوع', 5000);
+  await quick(page, { amount: 100, merchant: 'ستاربكس' });
+  await goHome(page);
+  assert.match(await page.locator('.st-insight').innerText(), /صرفت 100 .* آخر ٧ أيام/);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });
