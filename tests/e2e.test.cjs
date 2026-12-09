@@ -1980,7 +1980,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.3\.0/);
+  assert.match(cache, /4\.4\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2145,6 +2145,27 @@ test('4.3 الرئيسية: جملة تفسيرية للأسبوع تقارن ب
   await quick(page, { amount: 100, merchant: 'ستاربكس' });
   await goHome(page);
   assert.match(await page.locator('.st-insight').innerText(), /صرفت 100 .* آخر ٧ أيام/);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+// ================= 4.4: هدوء الواجهة =================
+test('4.4 المظهر: لون وحجم كتابة وخط يُحفظون على الجهاز ويُطبَّقون قبل الرسم، دون المساس بالبيانات', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'بنك-مظهر', 1000);
+  const before = JSON.stringify((await state(page)).transactions);
+  await page.evaluate(() => (location.hash = '#/settings'));
+  await page.click('#accentSw [data-accent="green"]');
+  await page.selectOption('#fzSel', '1.2'); await page.selectOption('#fontSel', 'tajawal');
+  const attrs = () => page.evaluate(() => ({ a: document.documentElement.dataset.accent, f: document.documentElement.dataset.font, z: document.documentElement.style.getPropertyValue('--fz'), size: getComputedStyle(document.body).fontSize }));
+  assert.deepEqual(await attrs(), { a: 'green', f: 'tajawal', z: '1.2', size: '19.2px' });
+  await page.reload(); await ready(page);
+  assert.deepEqual(await attrs(), { a: 'green', f: 'tajawal', z: '1.2', size: '19.2px' }, 'يبقى بعد إعادة التحميل');
+  await page.evaluate(() => (location.hash = '#/settings'));
+  await page.click('#accentSw [data-accent=""]'); await page.selectOption('#fzSel', '1'); await page.selectOption('#fontSel', '');
+  assert.deepEqual(await attrs(), { a: undefined, f: undefined, z: '', size: '16px' });
+  assert.equal(JSON.stringify((await state(page)).transactions), before, 'لا تغيير في البيانات');
+  assert.equal(await page.locator('#v-home .st-tile').count(), 0);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

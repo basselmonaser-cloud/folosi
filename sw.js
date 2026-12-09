@@ -1,6 +1,6 @@
 // فلوسي — Service Worker. يخزن ملفات التطبيق فقط (لا يلمس بياناتك المالية).
 // غيّر VERSION مع كل إصدار حتى يكتشف الجهاز وجود تحديث.
-const VERSION = '4.3.0';
+const VERSION = '4.4.0';
 const CACHE = 'folosi-app-' + VERSION;
 const ASSETS = [
   './', './index.html', './privacy.html', './manifest.webmanifest', './css/app.css',
@@ -8,6 +8,7 @@ const ASSETS = [
   './js/backup.js', './js/wealth.js', './js/prices.js', './js/alerts.js', './js/ui-extra.js', './js/ui-wealth.js', './js/ui-more.js', './js/ui-home.js', './js/ui-studio.js', './js/bank-sms.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', './fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', './fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2',
+  './fonts/tajawal-arabic-400-normal.woff2', './fonts/tajawal-arabic-500-normal.woff2', './fonts/tajawal-arabic-700-normal.woff2', './fonts/tajawal-latin-400-normal.woff2', './fonts/tajawal-latin-500-normal.woff2', './fonts/tajawal-latin-700-normal.woff2',
   './fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', './fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', './fonts/ibm-plex-sans-arabic-latin-700-normal.woff2',
 ];
 
