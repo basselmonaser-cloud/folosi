@@ -113,6 +113,18 @@ export function register(ctx) {
     const l = expenses(days[0], days[6]), vals = days.map((d) => sum(l.filter((x) => x.t.date === d))), mx = Math.max(...vals, 1);
     return `<div class="st-week" role="img" aria-label="صرف آخر ٧ أيام">${days.map((d, i) => `<div class="st-wcol ${i === 6 ? 'now' : ''}"><span class="st-wbar" style="--h:${Math.max(4, Math.round((vals[i] / mx) * 100))}%" title="${esc(d)}: ${n0(vals[i])}"></span><small>${DOW_S[new Date(d + 'T12:00:00').getDay()]}</small></div>`).join('')}</div>`;
   }
+  // جملة واحدة تفسّر الأسبوع: مقارنة بالأسبوع الماضي + أكثر تصنيف
+  function weekInsight() {
+    const D = (n) => C.dateStr(new Date(Date.now() - n * 864e5));
+    const cur = expenses(D(6), D(0)), prev = expenses(D(13), D(7));
+    const a = sum(cur), b = sum(prev); if (!cur.length) return '';
+    const top = Object.entries(byCat(cur)).sort((x, y) => y[1] - x[1])[0];
+    const topTxt = top ? ` وأكثر شيء صرفت عليه «${top[0]}»` : '';
+    if (b <= 0) return `صرفت ${n0(a)} ${SYMB()} آخر ٧ أيام${topTxt}.`;
+    const pct = Math.round(((a - b) / b) * 100);
+    if (Math.abs(pct) < 5) return `صرفك مثل الأسبوع الماضي تقريبًا${topTxt}.`;
+    return `صرفت ${pct > 0 ? 'أكثر' : 'أقل'} من الأسبوع الماضي بـ ${Math.abs(pct)}٪${topTxt}.`;
+  }
   function homeStudio() {
     const d = S.data, cur = disp(), T = today(), s = st(), now = new Date();
     const phrase = T.mode === 'nolimit' ? 'حدد ميزانية الشهر لتشوف كم باقي لك كل يوم' : T.left < 0 ? 'تجاوزت حد اليوم' : T.state === 'bad' ? 'قربت تخلص ميزانية اليوم' : T.state === 'warn' ? 'انتبه، أكثر من نص اليوم راح' : 'على المسار، كمّل';
@@ -137,7 +149,7 @@ export function register(ctx) {
       ${startCard()}
       ${subsCard()}
       ${alerts.length ? `<section class="st-alerts">${alerts.slice(0, 3).map((a) => `<button class="st-alert ${a.pct >= 1 ? 'bad' : 'warn'}" data-nav-to="budgets"><span>${a.pct >= 1 ? 'تجاوزت' : 'وصلت ' + Math.round(a.pct * 100) + '٪ من'} ميزانية «${esc(a.cat)}»</span><b>${num(n0(a.spent))} من ${num(n0(a.lim))}</b></button>`).join('')}</section>` : ''}
-      <section class="st-card"><div class="st-head"><h3>آخر ٧ أيام</h3><small>${num(n0(sum(expenses(C.dateStr(new Date(Date.now() - 6 * 864e5)), T.t))))} ${SYMB()}</small></div>${weekBars()}</section>
+      <section class="st-card"><div class="st-head"><h3>آخر ٧ أيام</h3><small>${num(n0(sum(expenses(C.dateStr(new Date(Date.now() - 6 * 864e5)), T.t))))} ${SYMB()}</small></div>${weekBars()}${(() => { const w = weekInsight(); return w ? `<p class="st-insight">${esc(w)}</p>` : ''; })()}</section>
       <section class="st-grid">
         <button class="st-tile" data-nav-to="budgets"><span>${icon('i-target')}</span>الميزانيات</button>
         <button class="st-tile" data-nav-to="monthreport"><span>${icon('i-chart')}</span>تقرير الشهر</button>
@@ -229,7 +241,8 @@ export function register(ctx) {
     sheet('إضافة سريعة', `
       <div class="seg" role="group" aria-label="نوع العملية">${pick('type', 'expense', 'مصروف', 'out')}${pick('type', 'income', 'دخل', 'in')}</div>
       <input type="hidden" name="type" value="${type}">
-      <div class="st-amt"><input id="stAmount" name="amount" class="st-amount" inputmode="decimal" enterkeyhint="done" placeholder="0" autocomplete="off" value="${esc(preset.amount || '')}" aria-label="المبلغ"><span class="st-cur" id="stCur">${esc(sym(acc(accountId)?.currency))}</span></div>
+      <div class="st-amt"><input id="stAmount" name="amount" class="st-amount" inputmode="none" enterkeyhint="done" placeholder="0" autocomplete="off" value="${esc(preset.amount || '')}" aria-label="المبلغ"><span class="st-cur" id="stCur">${esc(sym(acc(accountId)?.currency))}</span></div>
+      <div class="st-pad" id="stPad" role="group" aria-label="لوحة الأرقام">${['1','2','3','4','5','6','7','8','9','.','0','⌫'].map((k) => `<button type="button" class="st-key${k === '⌫' ? ' del' : ''}" data-k="${k}" aria-label="${k === '⌫' ? 'مسح' : k === '.' ? 'فاصلة' : k}">${k}</button>`).join('')}</div>
       <input id="stMerchant" name="merchant" list="stMerchants" maxlength="80" placeholder="التاجر أو الوصف (اختياري) مثل: ستاربكس" autocomplete="off" value="${esc(preset.merchant || '')}">
       <datalist id="stMerchants">${merchantsList().map((m) => `<option value="${esc(m)}"></option>`).join('')}</datalist>
       ${(() => { const rm = recentMerchants(); return rm.length ? `<div class="st-recent" id="stRecent" aria-label="آخر التجار">${rm.map((r, i) => `<button type="button" class="st-rchip" data-ri="${i}"><b>${esc(r.merchant)}</b><small class="num">${esc(n0(r.amount))}</small></button>`).join('')}</div>` : ''; })()}
@@ -242,7 +255,13 @@ export function register(ctx) {
       <button type="button" class="link-btn" id="stMoreBtn" style="margin-top:8px">تفاصيل أكثر (تاريخ، عملة أخرى، ملاحظة)</button>`, {
       submit: 'حفظ',
       onReady: (body, form) => {
-        setTimeout(() => $('stAmount')?.focus(), 250);
+        $('stPad').addEventListener('click', (e) => {
+          const b = e.target.closest('[data-k]'); if (!b) return; const inp = $('stAmount'); let v = inp.value;
+          if (b.dataset.k === '⌫') v = v.slice(0, -1);
+          else if (b.dataset.k === '.') { if (!v.includes('.')) v = (v || '0') + '.'; }
+          else if (!(v.includes('.') && v.split('.')[1].length >= 2) && v.replace('.', '').length < 12) v = v === '0' ? b.dataset.k : v + b.dataset.k;
+          inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true }));
+        });
         $('stChips').addEventListener('click', (e) => { if (e.target.closest('[data-pick]')) { manual = true; $('stHint').textContent = ''; } });
         const rm = recentMerchants();
         $('stRecent')?.addEventListener('click', (e) => {
