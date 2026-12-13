@@ -1980,7 +1980,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.4\.0/);
+  assert.match(cache, /4\.5\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2166,6 +2166,38 @@ test('4.4 المظهر: لون وحجم كتابة وخط يُحفظون على 
   assert.deepEqual(await attrs(), { a: undefined, f: undefined, z: '', size: '16px' });
   assert.equal(JSON.stringify((await state(page)).transactions), before, 'لا تغيير في البيانات');
   assert.equal(await page.locator('#v-home .st-tile').count(), 0);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.5 دين مشابه: يقترح الإضافة للدين الموجود، ويضيف المبلغ دون دين جديد، والإلغاء يعيده', async () => {
+  const { ctx, page } = await newApp();
+  await addAccount(page, 'بنك-دمج', 1000);
+  await page.evaluate(() => (location.hash = '#/debts'));
+  await page.click('[data-debt-tab="debt"]');
+  await page.getByRole('button', { name: 'إضافة دين عليّ' }).click();
+  const s = sheet(page);
+  await s.locator('[name=party]').fill('سعد'); await s.locator('[name=amount]').fill('300');
+  await s.locator('[data-pick="origin"][data-value="old"]').click();
+  await s.locator('button[type=submit]').click(); await sheetClosed(page);
+  // دين جديد بنفس الاسم (بفرق مسافة) — يظهر الاقتراح
+  await page.getByRole('button', { name: 'إضافة دين عليّ' }).click();
+  await s.locator('[name=party]').fill(' سعد '); await s.locator('[name=amount]').fill('200');
+  await page.waitForSelector('#omSim:not([hidden]) [data-action="merge-ob"]');
+  await s.locator('[data-action="merge-ob"]').click();
+  await page.waitForFunction(() => document.querySelector('#sheet h2')?.textContent.includes('إضافة مبلغ'));
+  assert.equal(await s.locator('[name=amount]').inputValue(), '200');
+  await s.locator('button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('#sheet h2')?.textContent.includes('سعد ·'));
+  let d = await state(page);
+  assert.equal(d.obligations.length, 1, 'لا يُنشأ دين جديد');
+  assert.equal(d.obligations[0].amount, 500); assert.equal(d.obligations[0].additions.length, 1);
+  assert.equal(await balanceOf(page, 'بنك-دمج'), 1000, 'دين سابق: لا يتغير الرصيد');
+  assert.match(await sheet(page).innerText(), /مبالغ أُضيفت للدين/);
+  await s.locator('[data-action="del-addition"]').click(); await confirmModal(page);
+  await page.waitForFunction(() => !document.querySelector('#sheet [data-action="del-addition"]'));
+  d = await state(page);
+  assert.equal(d.obligations[0].amount, 300); assert.equal(d.obligations[0].additions.length, 0);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

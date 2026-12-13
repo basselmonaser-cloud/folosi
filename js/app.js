@@ -458,7 +458,7 @@ function openTxDetail(id) {
   const t = S.data.transactions.find((x) => x.id === id); if (!t) return;
   const a = acc(t.accountId), inc = t.type === 'income';
   const ASSET_LINK = { gold: 'شراء ذهب — من «ثروتي»', 'gold-sale': 'بيع ذهب — من «ثروتي»', trade: 'عملية أسهم — من «ثروتي»', investment: 'حركة استثمار — من «ثروتي»' };
-  const linkInfo = t.link ? (ASSET_LINK[t.link.kind] || (t.link.kind === 'project' ? 'دفعة مرتبطة بمشروع عميل' : t.link.paymentId ? 'دفعة مرتبطة بدين' : 'حركة إنشاء دين/سلفة')) : t.kind === 'adjustment' ? `تسوية رصيد${t.adjustment?.reason ? ' — ' + esc(t.adjustment.reason) : ''}` : '';
+  const linkInfo = t.link ? (ASSET_LINK[t.link.kind] || (t.link.kind === 'project' ? 'دفعة مرتبطة بمشروع عميل' : t.link.paymentId ? 'دفعة مرتبطة بدين' : t.link.additionId ? 'مبلغ أُضيف لدين موجود' : 'حركة إنشاء دين/سلفة')) : t.kind === 'adjustment' ? `تسوية رصيد${t.adjustment?.reason ? ' — ' + esc(t.adjustment.reason) : ''}` : '';
   sheet(inc ? 'دخل' : 'مصروف', `
     <div style="font-size:30px;font-weight:700;margin:8px 0" class="${inc ? 'good' : 'bad'}">${money(inc ? t.amount : -t.amount, t.currency, { sign: true })}</div>
     <ul class="list">
@@ -744,6 +744,7 @@ function openObForm(type = 'receivable', id) {
   sheet(o ? 'تعديل' : type === 'debt' ? 'دين عليّ' : 'دين لي', `
     ${o ? '' : `<div class="seg">${pick('type', 'receivable', 'لي عند شخص', 'in')}${pick('type', 'debt', 'عليّ لشخص', 'out')}</div><input type="hidden" name="type" value="${type}">`}
     <label for="op">اسم الشخص أو الجهة</label><input id="op" name="party" required maxlength="100" value="${esc(o?.party || '')}">
+    ${o ? '' : '<div id="omSim" hidden></div>'}
     <div class="grid2" style="grid-template-columns:2fr 1fr"><div><label for="oa">المبلغ الكامل</label><input id="oa" name="amount" inputmode="decimal" required value="${esc(o?.amount || '')}"></div><div><label>العملة</label><select name="currency" ${o ? 'disabled' : ''}>${currencyOptions(o?.currency || disp())}</select></div></div>
     <div class="grid2"><div><label>رقم التواصل</label><input name="phone" type="tel" dir="ltr" maxlength="35" value="${esc(o?.phone || '')}"></div><div><label>تاريخ الاستحقاق</label><input type="date" name="due" value="${esc(o?.due || '')}"></div></div>
     <label for="oRem">التذكير قبل الاستحقاق بـ (أيام)</label><input id="oRem" name="remindDays" inputmode="numeric" value="${esc(o?.remindDays ?? 3)}">
@@ -757,6 +758,10 @@ function openObForm(type = 'receivable', id) {
     onChange: (form) => {
       if (o) return;
       const ty = form.elements.type.value;
+      const sim = C.findSimilarObligations(S.data, { type: ty, party: form.elements.party.value, currency: form.elements.currency.value })[0];
+      $('omSim').hidden = !sim;
+      if (sim && $('omSim').dataset.id !== sim.id) { $('omSim').dataset.id = sim.id; $('omSim').innerHTML = `<div class="notice info"><b>يوجد ${ty === 'debt' ? 'دين عليك' : 'دين لك'} مشابه: «${esc(sim.party)}»</b> — المتبقي ${money(C.remainingOf(sim), sim.currency)} من ${money(sim.amount, sim.currency)}.<br>تقدر تضيف المبلغ الجديد فوقه بدل إنشاء دين منفصل.<div class="actions"><button type="button" class="btn primary small" data-action="merge-ob" data-id="${esc(sim.id)}">أضف المبلغ للدين الموجود</button></div></div>`; }
+      if (!sim) $('omSim').dataset.id = '';
       if (form.dataset.ty !== ty) { form.dataset.ty = ty; form.elements.origin.value = ''; $('omOrig').innerHTML = Object.entries(C.DEBT_ORIGINS[ty]).map(([k, l]) => pick('origin', k, esc(l), 'origin-opt')).join(''); }
       const org = form.elements.origin.value, moves = org === 'received' || org === 'lent';
       $('omAcc').hidden = !moves;
@@ -776,6 +781,37 @@ function openObForm(type = 'receivable', id) {
     },
   });
 }
+function additionsList(o) {
+  return `<ul class="list">${[...o.additions].reverse().map((a) => `<li class="item"><div class="body"><div class="title">+ ${money(a.amount, o.currency)}</div><div class="sub">${esc(a.date)}${a.accountId ? ' · ' + esc(acc(a.accountId)?.name || '—') : ''}${a.note ? ' · ' + esc(a.note) : ''}</div></div>${o.archived ? '' : `<div class="actions" style="margin:0"><button class="btn small ghost-danger" data-action="del-addition" data-id="${esc(o.id)}" data-aid="${esc(a.id)}">إلغاء</button></div>`}</li>`).join('')}</ul>`;
+}
+// إضافة مبلغ جديد فوق دين موجود (نفس الشخص ونفس الأصل)
+function openAddToOb(id, pre = {}) {
+  const o = S.data.obligations.find((x) => x.id === id); if (!o) return;
+  const moves = o.origin === 'received' || o.origin === 'lent', isDebt = o.type === 'debt';
+  const H = moves ? (isDebt ? 'سيزيد رصيد الحساب الذي تختاره بالمبلغ المضاف، دون احتساب دخل.' : 'سينقص رصيد الحساب الذي تختاره بالمبلغ المضاف، دون احتساب مصروف.')
+    : 'لا يتغير أي رصيد الآن؛ يزيد المتبقي فقط، ويُعامل السداد كما في أصل الدين.';
+  sheet(`إضافة مبلغ · ${o.party}`, `
+    <p class="muted">المبلغ الحالي ${money(o.amount, o.currency)} · المتبقي ${money(C.remainingOf(o), o.currency)}<br><small>أصل الدين: ${esc(C.DEBT_ORIGINS[o.type][o.origin] || 'من إصدار سابق')}</small></p>
+    <label for="adA">المبلغ المضاف (${esc(o.currency)})</label><input id="adA" name="amount" class="amount-input" inputmode="decimal" required value="${esc(pre.amount || '')}">
+    ${moves ? `<label>${isDebt ? 'الحساب الذي استلمت فيه المبلغ' : 'الحساب الذي خرج منه المبلغ'}</label><select name="movementAccountId">${accountOptions(pre.movementAccountId || null)}</select>
+    <div id="adFx" hidden><label id="adFxL"></label><input name="movementRate" inputmode="decimal"></div>` : ''}
+    <label>التاريخ</label><input type="date" name="date" value="${esc(pre.date || C.today())}">
+    <label>ملاحظة</label><input name="note" maxlength="300" value="${esc(pre.note || '')}">
+    <div class="hint" id="adH">${esc(H)}</div>`, {
+    submit: 'إضافة للدين',
+    onChange: (form) => {
+      if (!moves) return;
+      const a = acc(form.elements.movementAccountId.value), diff = a && a.currency !== o.currency; $('adFx').hidden = !diff;
+      if (diff) { $('adFxL').textContent = `سعر التحويل: 1 ${o.currency} = ؟ ${a.currency}`; if (form.dataset.p !== a.id) { form.elements.movementRate.value = rateHint(o.currency, a.currency).rate; form.dataset.p = a.id; } }
+      const n = C.parseAmount(form.elements.amount.value);
+      $('adH').textContent = n > 0 ? `${H} المبلغ بعد الإضافة: ${plain(C.round(o.amount + n, o.currency), o.currency)}.` : H;
+    },
+    onSubmit: async (v) => {
+      await commit((d) => C.addToObligation(d, o.id, { ...v, movementRate: C.parseAmount(v.movementRate) }), 'تمت الإضافة للدين', { label: `إضافة مبلغ لدين «${o.party}»` });
+      openOb(o.id); return false;
+    },
+  });
+}
 function openOb(id) {
   const o = S.data.obligations.find((x) => x.id === id); if (!o) return;
   const rem = C.remainingOf(o), st = C.obligationStatus(o);
@@ -784,7 +820,8 @@ function openOb(id) {
     <div class="kpis"><div><small>المبلغ</small><b>${money(o.amount, o.currency)}</b></div><div><small>${o.type === 'debt' ? 'المسدد' : 'المحصل'}</small><b class="good">${money(C.paidOf(o), o.currency)}</b></div><div><small>المتبقي</small><b>${money(rem, o.currency)}</b></div></div>
     <p class="muted">${o.phone ? `<span dir="ltr">${esc(o.phone)}</span> · ` : ''}${o.due ? 'الاستحقاق ' + esc(o.due) + ' ' + dueTag(o.due, rem) : 'بدون موعد'}${o.note ? '<br>' + esc(o.note) : ''}</p>
     ${o.archived ? '<div class="notice info">هذا الدين مؤرشف: دفعاته وحركاته محفوظة كما هي ولا يمكن تعديلها حتى تلغي الأرشفة.</div>' : ''}
-    <div class="actions">${rem > 0 && !o.archived ? `<button class="btn primary" data-action="pay" data-kind="obligation" data-id="${esc(o.id)}">${o.type === 'debt' ? 'تسجيل سداد' : 'تسجيل تحصيل'}</button>` : ''}${phoneLinks(o.phone)}${o.archived ? '' : `<button class="btn" data-action="edit-ob" data-id="${esc(o.id)}">تعديل</button>`}</div>
+    <div class="actions">${rem > 0 && !o.archived ? `<button class="btn primary" data-action="pay" data-kind="obligation" data-id="${esc(o.id)}">${o.type === 'debt' ? 'تسجيل سداد' : 'تسجيل تحصيل'}</button>` : ''}${o.archived ? '' : `<button class="btn" data-action="add-to-ob" data-id="${esc(o.id)}">إضافة مبلغ</button>`}${phoneLinks(o.phone)}${o.archived ? '' : `<button class="btn" data-action="edit-ob" data-id="${esc(o.id)}">تعديل</button>`}</div>
+    ${o.additions?.length ? `<h3 style="margin-top:16px">مبالغ أُضيفت للدين</h3>${additionsList(o)}` : ''}
     <h3 style="margin-top:16px">الدفعات</h3>${paymentsList(o, 'obligation')}${CTX.attachList ? CTX.attachList('obligation', o.id) : ''}
     <div class="actions">${st !== 'active' ? `<button class="btn small" data-action="archive-item" data-kind="obligation" data-id="${esc(o.id)}">${o.archived ? 'إلغاء الأرشفة' : 'أرشفة'}</button>` : ''}<button class="btn small ghost-danger" data-action="del-item" data-kind="obligation" data-id="${esc(o.id)}">حذف…</button></div>`);
 }
@@ -1564,6 +1601,11 @@ document.addEventListener('click', async (e) => {
       case 'add-ob': return openObForm(b.dataset.type);
       case 'open-ob': return openOb(id);
       case 'edit-ob': return openObForm(null, id);
+      case 'add-to-ob': return openAddToOb(id);
+      case 'merge-ob': { const f = $('sf'); const pre = f ? { amount: f.elements.amount?.value, note: f.elements.note?.value, date: f.elements.date?.value, movementAccountId: f.elements.movementAccountId?.value } : {}; return openAddToOb(id, pre); }
+      case 'del-addition': { const it = S.data.obligations.find((x) => x.id === id), a = it?.additions?.find((x) => x.id === b.dataset.aid); if (!a) return;
+        const ac = a.accountId && acc(a.accountId);
+        if (await confirmBox({ title: 'إلغاء المبلغ المضاف؟', text: `سينقص مبلغ الدين ${plain(a.amount, it.currency)}${ac ? ` وتُحذف حركته في «${ac.name}»` : ''}. يمكنك التراجع بعدها.`, ok: 'إلغاء المبلغ', cancel: 'رجوع', danger: true })) { await commit((d) => C.deleteAddition(d, id, a.id), 'تم إلغاء المبلغ المضاف', { label: `إلغاء زيادة «${it.party}»` }); openOb(id); } return; }
       case 'add-goal': return openGoalForm();
       case 'open-goal': return openGoal(id);
       case 'edit-goal': return openGoalForm(id);
