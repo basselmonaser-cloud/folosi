@@ -1,6 +1,6 @@
 // فلوسي — منطق البيانات (بدون واجهة). كل الدوال هنا قابلة للاختبار في Node.
 export const SCHEMA = 5;
-export const APP_VERSION = '4.4.0';
+export const APP_VERSION = '4.5.0';
 
 export const STORAGE_KEYS = Object.freeze({
   data: 'folosi_v2',            // المفتاح الأصلي — لا يتغير حفاظًا على بيانات المستخدمين
@@ -250,6 +250,7 @@ export function upgrade(input) {
     if (o.countInReports === undefined) o.countInReports = true; // سلوك 2.x: التحصيل دخل والسداد مصروف
     o.archived = !!o.archived;
     o.origin ??= 'legacy'; // ديون ما قبل 3.1 تبقى على سلوكها السابق تمامًا (لا تغيير تلقائي)
+    if (o.additions && !Array.isArray(o.additions)) delete o.additions;
     buildPayments(o, 'obligation');
     o.paid = paidOf(o);
   }
@@ -519,6 +520,10 @@ export function deleteTransaction(data, id) {
       if (item.archived && t.link.paymentId) fail('هذه الحركة مرتبطة بسجل مؤرشف — ألغِ أرشفته أولًا');
       if (t.link.paymentId) { item.payments = item.payments.filter((p) => p.id !== t.link.paymentId); item.paid = paidOf(item); }
       if (item.initialTxId === t.id) delete item.initialTxId;
+      if (t.link.additionId) {
+        const a = (item.additions || []).find((x) => x.id === t.link.additionId);
+        if (a) { if (item.archived) fail('هذه الحركة مرتبطة بسجل مؤرشف — ألغِ أرشفته أولًا'); deleteAddition(data, item.id, a.id); return true; }
+      }
     }
   }
   for (const r of data.recurring) if (r.lastTxId === t.id) delete r.lastTxId;
@@ -701,6 +706,52 @@ export function updateObligation(data, id, input) {
   o.amount = amount;
   return touch(o);
 }
+// ---------- إضافة مبلغ جديد فوق دين موجود ----------
+// اسم مطبّع للمقارنة: بلا تشكيل ولا فروق همزات/تاء مربوطة ولا مسافات زائدة
+export function normalizeParty(s) {
+  return String(s || '').normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+// دين مشابه = نفس الاتجاه (لي/عليّ) ونفس الشخص ونفس العملة، وغير مؤرشف. النشط أولًا ثم الأحدث.
+export function findSimilarObligations(data, { type, party, currency }, excludeId) {
+  const n = normalizeParty(party); if (!n) return [];
+  return data.obligations.filter((o) => o.id !== excludeId && !o.archived && o.type === type && o.currency === currency && normalizeParty(o.party) === n)
+    .sort((a, b) => (remainingOf(b) > 0) - (remainingOf(a) > 0) || (b.created || 0) - (a.created || 0));
+}
+// يزيد مبلغ الدين بنفس أصله: إن كان الأصل قرضًا/سلفة تُسجل حركة على الحساب (مرة واحدة، خارج التقارير) كما عند الإنشاء
+export function addToObligation(data, id, input) {
+  const o = data.obligations.find((x) => x.id === id) || fail('الدين غير موجود');
+  if (o.archived) fail('هذا الدين مؤرشف — ألغِ الأرشفة أولًا');
+  const amount = requireAmount(input.amount, o.currency, 'المبلغ المضاف');
+  const date = input.date ? optDate(input.date) : today();
+  const a = { id: uid(), created: Date.now(), amount, date: date || today(), note: text(input.note, 300) };
+  if (o.origin === 'received' || o.origin === 'lent') {
+    const acc = account(data, input.movementAccountId || fail(o.origin === 'received' ? 'اختر الحساب الذي استلمت فيه المبلغ' : 'اختر الحساب الذي خرج منه المبلغ'));
+    const amt = acc.currency === o.currency ? amount : (Number(input.movementRate) > 0 ? round(amount * Number(input.movementRate), acc.currency) : fail(`أدخل سعر التحويل من ${o.currency} إلى ${acc.currency}`));
+    const t = { id: uid(), created: Date.now(), type: o.type === 'receivable' ? 'expense' : 'income', amount: amt, currency: acc.currency,
+      accountId: acc.id, category: o.type === 'receivable' ? 'سلفة لشخص' : 'قرض مستلم', note: [o.party, a.note].filter(Boolean).join(' — '), date: a.date, excludeFromReports: true,
+      link: { kind: 'obligation', id: o.id, additionId: a.id } };
+    data.transactions.push(t);
+    a.txId = t.id; a.accountId = acc.id;
+  }
+  (o.additions ||= []).push(a);
+  o.amount = round(Number(o.amount) + amount, o.currency);
+  touch(o);
+  return a;
+}
+// إلغاء زيادة: يُنقص المبلغ وتُحذف حركتها (إن وُجدت) — لا يُسمح إن صار المبلغ أقل من المسدد
+export function deleteAddition(data, id, additionId) {
+  const o = data.obligations.find((x) => x.id === id) || fail('الدين غير موجود');
+  if (o.archived) fail('هذا الدين مؤرشف — ألغِ الأرشفة أولًا');
+  const a = (o.additions || []).find((x) => x.id === additionId); if (!a) return;
+  const amount = round(Number(o.amount) - a.amount, o.currency);
+  if (amount + 1e-9 < paidOf(o)) fail('لا يمكن إلغاء هذه الزيادة: المسدد أكبر من المبلغ بعد الإلغاء. ألغِ دفعة أولًا.');
+  if (!(amount > 0)) fail('لا يمكن أن يصبح مبلغ الدين صفرًا — احذف الدين بدلًا من ذلك');
+  if (a.txId) data.transactions = data.transactions.filter((t) => t.id !== a.txId);
+  o.additions = o.additions.filter((x) => x.id !== additionId);
+  o.amount = amount;
+  touch(o);
+}
 function itemOf(data, kind, id) {
   return (kind === 'project' ? data.projects : data.obligations).find((x) => x.id === id) || fail('السجل غير موجود');
 }
@@ -770,7 +821,7 @@ export function setArchived(data, kind, id, archived) {
   item.archived = !!archived; item.archivedAt = archived ? new Date().toISOString() : undefined;
   return touch(item);
 }
-const linkedTxIds = (item) => { const ids = new Set(item.payments.map((p) => p.txId).filter(Boolean)); if (item.initialTxId) ids.add(item.initialTxId); return ids; };
+const linkedTxIds = (item) => { const ids = new Set([...item.payments, ...(item.additions || [])].map((p) => p.txId).filter(Boolean)); if (item.initialTxId) ids.add(item.initialTxId); return ids; };
 // أثر الحذف على كل حساب (يُعرض قبل التأكيد)
 export function itemDeleteEffects(data, kind, id) {
   const item = itemOf(data, kind, id), ids = linkedTxIds(item), byAcc = {};
@@ -967,6 +1018,7 @@ export function diagnose(data, { rates } = {}) {
     if (!t.link || !ITEM_LINKS.includes(t.link.kind)) continue; // روابط الأصول يفحصها wealth.js
     const item = items.find(([k, i]) => k === t.link.kind && i.id === t.link.id)?.[1];
     if (!item) add('warn', 'orphan-link', 'حركة مرتبطة بسجل محذوف', `${t.category} ${t.amount} ${t.currency} بتاريخ ${t.date} — ما زالت تؤثر على رصيد «${acc(t.accountId)?.name || '؟'}».`, { type: 'unlink', txId: t.id });
+    else if (t.link.additionId && !(item.additions || []).some((a) => a.id === t.link.additionId)) add('warn', 'orphan-addition', 'حركة زيادة لا تقابلها زيادة في الدين', `${t.amount} ${t.currency} بتاريخ ${t.date} مرتبطة بـ«${item.party}» لكن الزيادة غير موجودة.`, { type: 'unlink', txId: t.id });
     else if (t.link.paymentId && !item.payments.some((p) => p.id === t.link.paymentId)) add('warn', 'orphan-payment', 'حركة سداد لا تقابلها دفعة', `${t.amount} ${t.currency} بتاريخ ${t.date} مرتبطة بـ«${item.party || item.name}» لكن الدفعة غير موجودة.`, { type: 'unlink', txId: t.id });
   }
   // 2) دفعات بلا حركة، أو مجموع المسدد غير مطابق
