@@ -1980,7 +1980,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.5\.0/);
+  assert.match(cache, /4\.6\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2198,6 +2198,46 @@ test('4.5 دين مشابه: يقترح الإضافة للدين الموجود
   await page.waitForFunction(() => !document.querySelector('#sheet [data-action="del-addition"]'));
   d = await state(page);
   assert.equal(d.obligations[0].amount, 300); assert.equal(d.obligations[0].additions.length, 0);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.6 «إضافة لدين سابق» و«استلمت سداد» من صفحة الديون: اختيار الشخص بالبحث ثم المبلغ والحساب', async () => {
+  const { ctx, page } = await newApp();
+  await addAccount(page, 'بنك-سريع', 1000);
+  await page.evaluate(async () => { const C = await import('./js/core.js'); const d = window.__folosi.data;
+    C.addObligation(d, { type: 'receivable', origin: 'old', party: 'ناصر', amount: '300', currency: 'SAR' });
+    C.addObligation(d, { type: 'receivable', origin: 'old', party: 'ماجد', amount: '100', currency: 'SAR' }); });
+  await page.evaluate(() => { location.hash = '#/more'; location.hash = '#/debts'; });
+  await page.click('[data-debt-tab="receivable"]');
+  const s = sheet(page);
+  // من نموذج الدين الجديد: زر «إضافة لدين سابق» ينقل المبلغ المكتوب
+  await page.getByRole('button', { name: 'إضافة دين لي جديد' }).click();
+  await s.locator('[name=amount]').fill('50');
+  await s.locator('[data-action="pick-ob"][data-from-form]').click();
+  await page.waitForSelector('#obq');
+  await page.fill('#obq', 'ناص');
+  assert.equal(await s.locator('#obPickList li:not([hidden])').count(), 1);
+  await s.locator('#obPickList li:not([hidden]) [data-action="picked-ob"]').click();
+  await page.waitForFunction(() => document.querySelector('#sheet h2')?.textContent.includes('إضافة مبلغ'));
+  assert.equal(await s.locator('[name=amount]').inputValue(), '50');
+  await s.locator('button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('#sheet h2')?.textContent.includes('ناصر ·'));
+  let d = await state(page);
+  assert.equal(d.obligations.find((o) => o.party === 'ناصر').amount, 350);
+  await page.locator('#sheet [data-close]').click(); await sheetClosed(page);
+  // «استلمت سداد»: اختيار الشخص ثم الحساب
+  await page.getByRole('button', { name: 'استلمت سداد' }).click();
+  await page.waitForSelector('#obq');
+  await s.locator('#obPickList [data-action="picked-ob"]', { hasText: 'ماجد' }).click();
+  await page.waitForFunction(() => document.querySelector('#sheet h2')?.textContent.includes('دفعة'));
+  await s.locator('[name=amount]').fill('100');
+  await selectByText(s.locator('[name=accountId]'), 'بنك-سريع');
+  await s.locator('button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('#sheet h2')?.textContent.includes('ماجد'));
+  assert.equal(await balanceOf(page, 'بنك-سريع'), 1100);
+  d = await state(page);
+  assert.equal(d.obligations.find((o) => o.party === 'ماجد').payments.length, 1);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });
