@@ -735,7 +735,8 @@ function renderDebts() {
     <div class="seg" style="margin:8px 0"><button data-debt-tab="receivable" aria-pressed="${tab === 'receivable'}">ديون لي</button><button data-debt-tab="debt" aria-pressed="${tab === 'debt'}">ديون عليّ</button></div>
     <div class="card"><small>المتبقي ${tab === 'debt' ? 'عليّ' : 'لي'}</small><div style="font-size:26px;font-weight:700">${money(t.total, disp())}</div>${missingNote(t.missing)}</div>
     ${(() => { const r = C.dueReminders(S.data).filter((x) => x.kind === 'obligation' && x.type === tab); return r.length ? `<div class="notice">${r.map((x) => `<div><b>${esc(x.party)}</b>: ${x.overdue ? `متأخر ${-x.days} يوم` : x.days === 0 ? 'يستحق اليوم' : `يستحق بعد ${x.days} يوم`} — المتبقي ${plain(x.remaining, x.currency)}</div>`).join('')}</div>` : ''; })()}
-    <button class="btn primary block" data-action="add-ob" data-type="${tab}">${tab === 'debt' ? 'إضافة دين عليّ' : 'إضافة دين لي'}</button>
+    <button class="btn primary block" data-action="add-ob" data-type="${tab}">${tab === 'debt' ? 'إضافة دين عليّ جديد' : 'إضافة دين لي جديد'}</button>
+    <div class="grid2" style="margin-top:8px"><button class="btn block" data-action="pick-ob" data-mode="add" data-type="${tab}">إضافة لدين سابق</button><button class="btn block" data-action="pick-ob" data-mode="pay" data-type="${tab}">${tab === 'debt' ? 'تسجيل سداد' : 'استلمت سداد'}</button></div>
     <div class="seg" style="margin:12px 0 0">${['active', 'settled', 'archived'].map((k) => `<button data-debt-status="${k}" aria-pressed="${st === k}">${C.STATUS_LABELS[k]} (${cnt(k)})</button>`).join('')}</div>
     <div class="card">${list.length ? `<ul class="list">${list.map(obRow).join('')}</ul>` : `<div class="empty">${st === 'active' ? 'لا توجد ديون نشطة' : st === 'settled' ? 'لا توجد ديون مسددة غير مؤرشفة' : 'لا يوجد أرشيف'}</div>`}</div>`;
 }
@@ -743,6 +744,7 @@ function openObForm(type = 'receivable', id) {
   const o = id ? S.data.obligations.find((x) => x.id === id) : null;
   sheet(o ? 'تعديل' : type === 'debt' ? 'دين عليّ' : 'دين لي', `
     ${o ? '' : `<div class="seg">${pick('type', 'receivable', 'لي عند شخص', 'in')}${pick('type', 'debt', 'عليّ لشخص', 'out')}</div><input type="hidden" name="type" value="${type}">`}
+    ${o ? '' : `<div class="seg" style="margin-top:8px"><button type="button" aria-pressed="true">دين جديد</button><button type="button" data-action="pick-ob" data-mode="add" data-from-form="1">إضافة لدين سابق</button></div>`}
     <label for="op">اسم الشخص أو الجهة</label><input id="op" name="party" required maxlength="100" value="${esc(o?.party || '')}">
     ${o ? '' : '<div id="omSim" hidden></div>'}
     <div class="grid2" style="grid-template-columns:2fr 1fr"><div><label for="oa">المبلغ الكامل</label><input id="oa" name="amount" inputmode="decimal" required value="${esc(o?.amount || '')}"></div><div><label>العملة</label><select name="currency" ${o ? 'disabled' : ''}>${currencyOptions(o?.currency || disp())}</select></div></div>
@@ -779,6 +781,23 @@ function openObForm(type = 'receivable', id) {
       const moves = v.origin === 'received' || v.origin === 'lent';
       return commit((d) => C.addObligation(d, { ...v, movementAccountId: moves ? v.movementAccountId : '', movementRate: C.parseAmount(v.movementRate) }), 'تم الحفظ', { label: `إضافة دين «${v.party}»` });
     },
+  });
+}
+// اختيار شخص من الديون الحالية: للإضافة فوق دينه أو لتسجيل سداد منه/له
+function openObPicker(mode, type, pre = {}) {
+  const list = S.data.obligations.filter((o) => !o.archived && o.type === type && (mode === 'add' || C.remainingOf(o) > 0))
+    .sort((a, b) => (C.remainingOf(b) > 0) - (C.remainingOf(a) > 0) || a.party.localeCompare(b.party, 'ar'));
+  const who = type === 'debt' ? 'ديون عليّ' : 'ديون لي';
+  const title = mode === 'add' ? `إضافة لدين سابق · ${who}` : type === 'debt' ? 'تسجيل سداد' : 'استلمت سداد';
+  const row = (o) => `<li data-party="${esc(C.normalizeParty(o.party))}"><button class="item" data-action="picked-ob" data-mode="${mode}" data-id="${esc(o.id)}"><span class="ico ${type === 'debt' ? 'out' : 'in'}">${icon('i-hand')}</span><div class="body"><div class="title">${esc(o.party)}</div><div class="sub">المتبقي ${plain(C.remainingOf(o), o.currency)} من ${plain(o.amount, o.currency)}</div></div><div class="amt">${mode === 'add' ? '+' : (type === 'debt' ? 'سداد' : 'تحصيل')}</div></button></li>`;
+  S.pickPre = pre;
+  sheet(title, `
+    <div class="seg" style="margin-bottom:8px"><button type="button" data-action="pick-ob-type" data-mode="${mode}" data-type="receivable" aria-pressed="${type === 'receivable'}">ديون لي</button><button type="button" data-action="pick-ob-type" data-mode="${mode}" data-type="debt" aria-pressed="${type === 'debt'}">ديون عليّ</button></div>
+    ${list.length ? `<label for="obq">ابحث عن الشخص</label><input id="obq" type="search" placeholder="اكتب الاسم">
+    <div class="card"><ul class="list" id="obPickList">${list.map(row).join('')}</ul><div class="empty" id="obPickNone" hidden>لا يوجد شخص بهذا الاسم</div></div>`
+    : `<div class="empty">${mode === 'add' ? 'لا توجد ديون سابقة في هذا القسم' : 'لا توجد ديون عليها متبقٍ في هذا القسم'}</div>`}
+    <p class="hint">${mode === 'add' ? 'اختر الشخص ثم اكتب المبلغ الجديد؛ يُضاف فوق دينه بنفس أصله.' : 'اختر الشخص ثم المبلغ والحساب الذي ' + (type === 'debt' ? 'دفعت منه.' : 'استلمت فيه.')}</p>`, {
+    onReady: (b) => { const q = $('obq'); if (!q) return; q.addEventListener('input', () => { const n = C.normalizeParty(q.value); let shown = 0; b.querySelectorAll('#obPickList li').forEach((li) => { const ok = !n || li.dataset.party.includes(n); li.hidden = !ok; shown += ok; }); $('obPickNone').hidden = shown > 0; }); },
   });
 }
 function additionsList(o) {
@@ -1602,6 +1621,11 @@ document.addEventListener('click', async (e) => {
       case 'open-ob': return openOb(id);
       case 'edit-ob': return openObForm(null, id);
       case 'add-to-ob': return openAddToOb(id);
+      case 'pick-ob': { let ty = b.dataset.type, pre = {};
+        if (b.dataset.fromForm) { const f = $('sf'); ty = f?.elements.type?.value || S.debtTab; pre = { amount: f?.elements.amount?.value, note: f?.elements.note?.value, date: f?.elements.date?.value }; }
+        return openObPicker(b.dataset.mode, ty, pre); }
+      case 'pick-ob-type': return openObPicker(b.dataset.mode, b.dataset.type, S.pickPre || {});
+      case 'picked-ob': { const pre = S.pickPre || {}; S.pickPre = null; return b.dataset.mode === 'add' ? openAddToOb(id, pre) : openPayment('obligation', id); }
       case 'merge-ob': { const f = $('sf'); const pre = f ? { amount: f.elements.amount?.value, note: f.elements.note?.value, date: f.elements.date?.value, movementAccountId: f.elements.movementAccountId?.value } : {}; return openAddToOb(id, pre); }
       case 'del-addition': { const it = S.data.obligations.find((x) => x.id === id), a = it?.additions?.find((x) => x.id === b.dataset.aid); if (!a) return;
         const ac = a.accountId && acc(a.accountId);
