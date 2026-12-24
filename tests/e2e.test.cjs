@@ -540,8 +540,10 @@ test('14. Google Drive: أقل صلاحية، نسخ مشفر، استعادة،
   // نسخ تلقائي بعد تفعيله وتعديل البيانات
   await page.locator('#driveAuto').check();
   await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('folosi_drive_v1'))).includes('auto'));
-  await page.waitForTimeout(1500);
-  const countAfterAuto = Object.values(drive.files).filter((f) => f.body).length;
+  // الرفع التلقائي غير متزامن: ننتظر حدوثه (حتى 10 ثوانٍ) بدل مهلة ثابتة كانت تفشل على مشغّل CI البطيء
+  const uploaded = () => Object.values(drive.files).filter((f) => f.body).length;
+  for (let i = 0; i < 50 && uploaded() < 2; i++) await page.waitForTimeout(200);
+  const countAfterAuto = uploaded();
   assert.ok(countAfterAuto >= 2, 'نسخة تلقائية رُفعت');
   // حذف كل البيانات: لا رفع نسخة فارغة ولا استعادة تلقائية
   await page.getByRole('button', { name: 'حذف جميع بياناتي' }).click();
@@ -1886,7 +1888,7 @@ test('4.1 CSV: تصدير ثم استيراد نفس الملف لا يكرر ش
   const { ctx, page } = await newApp({ studio: true });
   await addAccount(page, 'بنك-csv', 4000);
   await quick(page, { amount: '45', merchant: 'Starbucks', account: 'بنك-csv' });
-  await quick(page, { amount: '1200', merchant: 'راتب', type: 'income', account: 'بنك-csv' });
+  await quick(page, { amount: '1200', merchant: 'راتب', type: 'income', account: 'بنك-csv', category: 'راتب' });
   await page.evaluate(() => (location.hash = '#/dataio')); await page.waitForSelector('#v-dataio.active');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#v-dataio [data-action="export-csv"]')]);
   const csvPath = path.join(os.tmpdir(), `folosi-export-${Date.now()}.csv`); await dl.saveAs(csvPath);
@@ -1980,7 +1982,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.6\.0/);
+  assert.match(cache, /4\.7\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2050,6 +2052,7 @@ test('4.2 الوضع البسيط: جهاز جديد يبدأ بسيطًا، ا�
   assert.equal(await page.locator('.bottom-nav [data-nav="budgets"]').isVisible(), true);
   assert.equal(await page.locator('#v-more [data-nav-to="gold"]').isVisible(), false);
   assert.equal(await page.locator('#v-more [data-nav-to="reports"]').isVisible(), true);
+  assert.equal(await page.locator('#v-more [data-nav-to="wealth"]').isVisible(), true, '4.6.1: ثروتي ظاهرة في البسيط');
   await page.click('.bottom-nav [data-nav="budgets"]'); await page.waitForSelector('#v-budgets.active');
   // الإعدادات: أقسام سريعة + التبديل للمتقدم
   await page.evaluate(() => { location.hash = '#/settings'; }); await page.waitForSelector('#set-mode');
@@ -2238,6 +2241,38 @@ test('4.6 «إضافة لدين سابق» و«استلمت سداد» من صف
   assert.equal(await balanceOf(page, 'بنك-سريع'), 1100);
   d = await state(page);
   assert.equal(d.obligations.find((o) => o.party === 'ماجد').payments.length, 1);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.7 تنظيف الواجهة: لا تصنيف مسبق، المزيد بمجموعات، ثروتي بلا أقسام فاضية، جملة التقرير والتنقل بين الأشهر', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'بنك-٤٧', 1000);
+  // الإضافة السريعة: لا تصنيف مختار، والحفظ بدون تصنيف يطلب اختياره
+  await page.click('.nav-add'); await page.waitForSelector('#sheet #stAmount');
+  assert.equal(await page.locator('#sheet [data-pick="category"][aria-pressed="true"]').count(), 0);
+  await page.fill('#stAmount', '30'); await page.fill('#stMerchant', 'محل مجهول');
+  await page.click('#sheet button[type=submit]');
+  assert.match(await page.locator('#sfErr').innerText(), /اختر التصنيف/);
+  await page.click('#sheet [data-pick="category"][data-value="مقاضي"]');
+  await page.click('#sheet button[type=submit]'); await sheetClosed(page);
+  // الرئيسية: الرصيد قبل الحلقة
+  await page.evaluate(() => { location.hash = '#/more'; location.hash = '#/home'; }); await page.waitForSelector('#v-home .st-hero');
+  assert.ok(await page.evaluate(() => { const t = document.querySelector('#v-home .st-total-top'), h = document.querySelector('#v-home .st-hero'); return !!t && !!(t.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'الرصيد فوق');
+  // المزيد: ثلاث مجموعات، والذهب ليس فيها
+  await page.evaluate(() => { location.hash = '#/more'; }); await page.waitForSelector('#v-more.active');
+  assert.equal(await page.locator('#v-more .more-title').count(), 3);
+  assert.equal(await page.locator('#v-more [data-nav-to="gold"]').count(), 0);
+  // ثروتي: بلا ذهب ولا أسهم → لا أقسام لها، وسطر «أضف»
+  await page.evaluate(() => { location.hash = '#/wealth'; }); await page.waitForSelector('#v-wealth.active');
+  assert.doesNotMatch(await page.locator('#v-wealth').innerText(), /الصناديق وETF/);
+  assert.match(await page.locator('#v-wealth .wealth-add').innerText(), /أضف إلى ثروتك/);
+  // التقارير: جملة تشرح الشهر + تنقل
+  await page.evaluate(() => { location.hash = '#/reports'; }); await page.waitForSelector('#v-reports .rep-insight');
+  assert.match(await page.locator('#v-reports .rep-insight').innerText(), /صرفت/);
+  const label = await page.locator('#v-reports .month-nav b').innerText();
+  await page.click('#v-reports [data-rep-step="-1"]');
+  assert.notEqual(await page.locator('#v-reports .month-nav b').innerText(), label);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

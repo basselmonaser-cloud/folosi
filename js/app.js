@@ -926,6 +926,24 @@ function catBars(cats, cur, cls) {
   const total = cats.reduce((a, c) => a + c.value, 0) || 1;
   return `<div class="bars">${cats.map((c) => `<div class="row"><span>${esc(c.name)} <small>${Math.round((c.value / total) * 100)}%</small></span><b>${money(c.value, cur)}</b><div class="progress ${cls}"><span style="width:${(c.value / cats[0].value) * 100}%"></span></div></div>`).join('')}</div>`;
 }
+// 4.7: جملة واحدة تشرح الفترة قبل الأرقام
+function shiftMonth(m, k) { const [y, mo] = m.split('-').map(Number), x = new Date(Date.UTC(y, mo - 1 + k, 15)); return x.toISOString().slice(0, 7); }
+function reportInsight(r, s) {
+  const cur = disp(), n = (v) => plain(Math.abs(v), cur), per = r.mode === 'month' ? 'هذا الشهر' : 'هذه السنة';
+  if (!s.income && !s.expense) return `ما فيه عمليات مسجلة ${per}.`;
+  const top = s.byCategory.expense[0];
+  const topTxt = top ? ` أكثر شيء صرفت عليه «${top.name}» (${n(top.value)}).` : '';
+  let main;
+  if (!s.income) main = `صرفت ${n(s.expense)} وما سجلت دخل ${per}، لذلك الصافي سالب.`;
+  else if (s.net >= 0) main = `دخلك أكثر من مصروفك ${per}، ووفّرت ${n(s.net)}.`;
+  else main = `صرفت أكثر من دخلك ${per} بـ ${n(s.net)}.`;
+  let cmp = '';
+  if (r.mode === 'month') {
+    const prev = C.periodSummary(S.data, C.monthRange(shiftMonth(r.month, -1)), S.rates);
+    if (prev.expense > 0 && s.expense > 0) { const pct = Math.round(((s.expense - prev.expense) / prev.expense) * 100); if (Math.abs(pct) >= 5) cmp = ` مصروفك ${pct > 0 ? 'أكثر' : 'أقل'} من الشهر الماضي بـ ${Math.abs(pct)}٪.`; }
+  }
+  return main + cmp + topTxt;
+}
 function renderReports() {
   const r = S.rep, cur = disp(), d = S.data;
   const range = r.mode === 'month' ? C.monthRange(r.month) : C.yearRange(r.year);
@@ -935,9 +953,10 @@ function renderReports() {
   const multi = new Set([...d.accounts.map((a) => a.currency), ...d.transactions.map((t) => t.currency)]).size > 1;
   $('v-reports').innerHTML = `${head('التقارير', 'home')}
     <div class="seg"><button data-rep-mode="month" aria-pressed="${r.mode === 'month'}">شهري</button><button data-rep-mode="year" aria-pressed="${r.mode === 'year'}">سنوي</button></div>
-    <div style="margin-top:10px">${r.mode === 'month' ? `<input type="month" id="repMonth" value="${esc(r.month)}" aria-label="الشهر">` : `<select id="repYear" aria-label="السنة">${years.map((y) => `<option${y === r.year ? ' selected' : ''}>${y}</option>`).join('')}</select>`}</div>
+    <div style="margin-top:10px">${r.mode === 'month' ? `<div class="month-nav"><button class="btn small" data-rep-step="-1" aria-label="الشهر السابق">›</button><b>${esc(monthLabel(r.month))}</b><button class="btn small" data-rep-step="1" aria-label="الشهر التالي" ${r.month >= C.today().slice(0, 7) ? 'disabled' : ''}>‹</button></div>` : `<select id="repYear" aria-label="السنة">${years.map((y) => `<option${y === r.year ? ' selected' : ''}>${y}</option>`).join('')}</select>`}</div>
     <div class="card"><div class="kpis"><div><small>الدخل</small><b class="good">${money(s.income, cur)}</b></div><div><small>المصروف</small><b class="bad">${money(s.expense, cur)}</b></div><div><small>الصافي</small><b class="${s.net >= 0 ? 'good' : 'bad'}">${money(s.net, cur)}</b></div></div>
       ${r.mode === 'year' ? `<div style="margin-top:14px">${barChart(C.yearSeries(d, r.year, S.rates), cur)}</div>` : ''}
+      ${(() => { const t = reportInsight(r, s); return t ? `<p class="rep-insight">${esc(t)}</p>` : ''; })()}
       ${missingNote(s.missing)}${multi ? `<p class="hint">${s.converted ? '<b>الإجمالي أعلاه تقدير:</b> ' : ''}المبالغ بعملات أخرى محوّلة إلى ${esc(curName(cur))} بسعر الصرف الحالي (وليس سعر تاريخ العملية). ${S.rates.fetchedAt ? `آخر تحديث للأسعار: ${esc(dt(S.rates.fetchedAt))}` : ''}</p>` : ''}
       ${s.byCurrency.length > 1 || s.converted ? `<h3 style="margin-top:12px">بعملاتها الأصلية (دون تحويل)</h3><ul class="list">${s.byCurrency.map((x) => `<li class="item"><div class="body"><div class="title">${esc(curName(x.currency))}</div><div class="sub">دخل ${plain(x.income, x.currency)} · مصروف ${plain(x.expense, x.currency)}</div></div><div class="amt ${x.net >= 0 ? 'good' : 'bad'}">${money(x.net, x.currency, { sign: true })}</div></li>`).join('')}</ul>` : ''}</div>
     ${(CTX.reportCards || []).map((f) => { try { return f(range); } catch { return ''; } }).join('')}
@@ -950,6 +969,7 @@ function renderReports() {
       <p class="hint">يعتمد على تواريخ التحصيل والاستحقاق والفواتير المتكررة التي أدخلتها.</p></div>
     <div class="card"><h3>مراجعة مالية خارجية (اختياري)</h3><p class="muted">ينشئ ملخصًا رقميًا بدون أسماء عملاء أو حسابات لتنسخه بنفسك إلى ChatGPT أو غيره. لا يُرسل شيء تلقائيًا.</p>
       <div class="actions"><button class="btn" data-action="ai-summary">تجهيز ونسخ الملخص</button></div><textarea id="aiText" rows="6" readonly hidden style="margin-top:10px"></textarea></div>`;
+  $('v-reports').querySelectorAll('[data-rep-step]').forEach((b) => (b.onclick = () => { S.rep.month = shiftMonth(S.rep.month, Number(b.dataset.repStep)); renderReports(); }));
   $('repMonth') && ($('repMonth').onchange = (e) => { if (e.target.value) { S.rep.month = e.target.value; renderReports(); } });
   $('repYear') && ($('repYear').onchange = (e) => { S.rep.year = e.target.value; renderReports(); });
 }
@@ -1027,11 +1047,15 @@ function openYerMarkets(focus) {
 
 // ---------- المزيد ----------
 function renderMore() {
-  const items = [['reports', 'i-chart', 'التقارير'], ['accounts', 'i-wallet', 'الحسابات'], ['debts', 'i-hand', 'الديون'], ['wealth', 'i-gold', 'ثروتي'], ['gold', 'i-gold', 'الذهب'], ['stocks', 'i-chart', 'الأسهم والصناديق'],
-    ['clients', 'i-users', 'العملاء والمشاريع'], ['goals', 'i-target', 'الأهداف'], ['recurring', 'i-bill', 'المجدولة والمتكررة'], ['history', 'i-list', 'سجل العمليات'], ['zakat', 'i-hand', 'الزكاة'], ['converter', 'i-swap', 'محول العملات'],
-    ['integrity', 'i-lock', 'سلامة البيانات'], ['audit', 'i-list', 'سجل التعديلات'], ['settings', 'i-gear', 'الإعدادات']];
-  $('v-more').innerHTML = `<div class="view-head"><h2>المزيد</h2></div><div class="more-grid">${items.map(([v, i, l]) => `<button class="shortcut" data-nav-to="${v}"><span class="ico">${icon(i)}</span><span>${l}</span></button>`).join('')}
-    <button class="shortcut" data-action="transfer"><span class="ico">${icon('i-swap')}</span><span>تحويل بين الحسابات</span></button></div>`;
+  // 4.7: ثلاث مجموعات بدل ١٦ زرًا متشابهًا. الذهب والأسهم تُفتح من داخل «ثروتي»، والأدوات التقنية في آخر القائمة
+  const groups = [
+    ['يومي', [['history', 'i-list', 'سجل العمليات'], ['accounts', 'i-wallet', 'الحسابات'], ['@transfer', 'i-swap', 'تحويل بين الحسابات'], ['debts', 'i-hand', 'الديون'],
+      ['budgets', 'i-target', 'الميزانيات'], ['recurring', 'i-bill', 'المجدولة والمتكررة'], ['goals', 'i-target', 'الأهداف'], ['clients', 'i-users', 'العملاء والمشاريع']]],
+    ['ثروتي والتقارير', [['wealth', 'i-gold', 'ثروتي'], ['reports', 'i-chart', 'التقارير'], ['monthreport', 'i-chart', 'تقرير الشهر'], ['zakat', 'i-hand', 'الزكاة'], ['converter', 'i-swap', 'محول العملات']]],
+    ['الإعدادات والأدوات', [['settings', 'i-gear', 'الإعدادات'], ['dataio', 'i-arrow-in', 'استيراد وتصدير'], ['@st-guide', 'i-wallet', 'تسجيل تلقائي'], ['integrity', 'i-lock', 'سلامة البيانات'], ['audit', 'i-list', 'سجل التعديلات']]],
+  ];
+  const btn = ([v, i, l]) => `<button class="shortcut" ${v[0] === '@' ? `data-action="${v.slice(1)}"` : `data-nav-to="${v}"`}><span class="ico">${icon(i)}</span><span>${l}</span></button>`;
+  $('v-more').innerHTML = `<div class="view-head"><h2>المزيد</h2></div><span id="stMore" hidden></span>${groups.map(([t, items]) => `<h3 class="more-title">${t}</h3><div class="more-grid">${items.map(btn).join('')}</div>`).join('')}`;
 }
 
 // ---------- الإعدادات ----------

@@ -128,9 +128,10 @@ export function register(ctx) {
   function homeStudio() {
     const d = S.data, cur = disp(), T = today(), s = st(), now = new Date();
     const phrase = T.mode === 'nolimit' ? 'حدد ميزانية الشهر لتشوف كم باقي لك كل يوم' : T.left < 0 ? 'تجاوزت حد اليوم' : T.state === 'bad' ? 'قربت تخلص ميزانية اليوم' : T.state === 'warn' ? 'انتبه، أكثر من نص اليوم راح' : 'على المسار، كمّل';
-    const heroVal = T.mode === 'nolimit' ? T.spentToday : Math.abs(T.left);
-    const heroLabel = T.mode === 'nolimit' ? 'صرفت اليوم' : T.left < 0 ? 'تجاوزت اليوم بـ' : 'باقي لك اليوم';
-    const sub = T.mode === 'nolimit' ? `${n0(T.spentMonth)} ${SYMB()} هذا الشهر` : `من ${n0(T.allowance)} ${SYMB()} لليوم`;
+    // 4.7: بلا ميزانية، الرقم الكبير = صرف الشهر (أوضح من «صرفت اليوم 0»)
+    const heroVal = T.mode === 'nolimit' ? T.spentMonth : Math.abs(T.left);
+    const heroLabel = T.mode === 'nolimit' ? 'صرفت هذا الشهر' : T.left < 0 ? 'تجاوزت اليوم بـ' : 'باقي لك اليوم';
+    const sub = T.mode === 'nolimit' ? `اليوم ${n0(T.spentToday)} ${SYMB()}` : `من ${n0(T.allowance)} ${SYMB()} لليوم`;
     const alerts = budgetRows().filter((r) => r.pct >= 0.8).sort((a, b) => b.pct - a.pct);
     const recent = [...d.transactions].sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0)).slice(0, 5);
     const byCur = {}; for (const a of d.accounts) if (!a.archived) byCur[a.currency] = (byCur[a.currency] || 0) + C.balance(d, a);
@@ -140,6 +141,7 @@ export function register(ctx) {
     return `<div class="st ${s.hide ? 'hide' : ''}">
       <div class="st-top"><div><span class="st-rec"><i></i>${esc(DOW[now.getDay()])}</span><h2 class="st-h">لقطة اليوم</h2></div>
         <div class="st-tools"><button class="hbtn" data-action="st-hide" aria-label="إخفاء المبالغ" title="إخفاء المبالغ"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${s_hide_slash}</svg></button><button class="hbtn" data-action="home-style" aria-label="تغيير الواجهة" title="تغيير الواجهة">${icon('i-gear')}</button></div></div>
+      <button class="st-total st-total-top" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>
       <section class="st-hero ${T.state || 'idle'}">
         <div class="st-ringbox">${ringSVG(T.frac || 0, T.state || 'idle', T.mode === 'limit')}
           <div class="st-center"><small>${heroLabel}</small><div class="st-big"><span class="num st-count" data-val="${heroVal.toFixed(2)}" data-prev="${lastHero == null ? 0 : lastHero}">${n0(heroVal)}</span><span class="sym">${SYMB()}</span></div><small class="st-sub">${sub}</small></div></div>
@@ -153,7 +155,6 @@ export function register(ctx) {
       <section class="st-links"><button class="link-btn" data-nav-to="budgets">الميزانيات</button><span aria-hidden="true">·</span><button class="link-btn" data-nav-to="monthreport">تقرير الشهر</button><span aria-hidden="true">·</span><button class="link-btn" data-action="st-import">استيراد</button></section>
       <section class="st-card"><div class="st-head"><h3>آخر العمليات</h3><button class="link-btn" data-nav-to="history">الكل</button></div>
         ${recent.length ? `<ul class="st-list">${recent.map(row).join('')}</ul>` : '<div class="empty">لا توجد عمليات بعد.<br><button class="btn primary" style="margin-top:12px" data-action="quick-add">أضف أول عملية</button></div>'}</section>
-      <button class="st-total" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>
     </div>`;
   }
   // ملخص الاشتراكات: مرة كل شهر، يختفي بعد «شفتها»
@@ -174,7 +175,7 @@ export function register(ctx) {
       { done: nTx > 0, label: 'سجّل أول مصروف (زر + بالأسفل)', act: 'data-action="quick-add"' },
       { done: (s.imported || []).length > 0, label: 'فعّل التسجيل التلقائي من رسائل البنك (اختياري)', act: 'data-action="st-guide"' },
     ];
-    if (steps[0].done && nTx >= 3) return '';
+    if (nTx >= 3 || (steps[0].done && steps[1].done)) return ''; // 4.7: تختفي بمجرد ما تبدأ تستخدم التطبيق
     return `<section class="st-card st-start"><div class="st-head"><h3>ابدأ هنا</h3><small>${steps.filter((x) => x.done).length} من ${steps.length}</small></div>
       <ol class="st-startlist">${steps.map((x) => `<li><button class="st-step ${x.done ? 'done' : ''}" ${x.act}><span class="st-check" aria-hidden="true">${x.done ? '✓' : ''}</span><span>${x.label}</span></button></li>`).join('')}</ol></section>`;
   }
@@ -208,7 +209,7 @@ export function register(ctx) {
     const simple = isSimple();
     return `<div class="card" id="set-mode"><h3>طريقة الاستخدام</h3>
       <div class="seg" role="group" aria-label="طريقة الاستخدام"><button data-action="st-mode" data-id="simple" aria-pressed="${simple}">بسيط</button><button data-action="st-mode" data-id="advanced" aria-pressed="${!simple}">متقدم</button></div>
-      <p class="hint">${simple ? 'البسيط: الرئيسية، العمليات، الميزانيات، التقارير، الديون. الذهب والأسهم والعملاء والزكاة مخفية من القوائم فقط — بياناتها محفوظة وترجع بالمتقدم.' : 'المتقدم: كل المزايا ظاهرة (ثروتي، الذهب، الأسهم، العملاء والمشاريع، الزكاة).'}</p></div>`;
+      <p class="hint">${simple ? 'البسيط: الرئيسية، العمليات، الميزانيات، التقارير، الديون، ثروتي. الذهب والأسهم والعملاء والزكاة مخفية من القوائم فقط — بياناتها محفوظة وترجع بالمتقدم.' : 'المتقدم: كل المزايا ظاهرة (ثروتي، الذهب، الأسهم، العملاء والمشاريع، الزكاة).'}</p></div>`;
   }
   const prevAfter = ctx.afterRender;
   ctx.afterRender = () => {
@@ -273,13 +274,15 @@ export function register(ctx) {
         const ty = form.elements.type.value, ch = $('stChips'), cats = freqCats(ty);
         let cat = form.elements.category.value;
         if (!manual && ty === 'expense') { const sug = suggestCat(form.elements.merchant.value, ty); if (sug) { cat = sug; $('stHint').textContent = '✓ تصنيف تلقائي حسب التاجر'; } else if ($('stHint').textContent.startsWith('✓')) $('stHint').textContent = ''; }
-        if (!cats.includes(cat)) cat = cats[0] || '';
+        if (!cats.includes(cat)) cat = ''; // 4.7: لا تصنيف مختار مسبقًا — يختاره المستخدم أو يُقترح من اسم التاجر
         if ($('stRecent')) $('stRecent').hidden = ty !== 'expense';
         if (ch.dataset.ty !== ty) { ch.innerHTML = cats.map((x) => pick('category', x, esc(x), 'chip')).join(''); ch.dataset.ty = ty; }
         setPick(form, 'category', cat);
         const a = acc(form.elements.accountId.value); if (a) $('stCur').textContent = sym(a.currency);
       },
       onSubmit: async (v) => {
+        if (!(Number(C.parseAmount(v.amount)) > 0)) throw new C.ValidationError('المبلغ يجب أن يكون رقمًا أكبر من صفر');
+        if (!v.category) throw new C.ValidationError('اختر التصنيف');
         const input = { type: v.type, amount: v.amount, accountId: v.accountId, category: v.category, note: (v.note || v.merchant || '').trim(), date: v.date, merchant: (v.merchant || '').trim() };
         const dup = C.findDuplicate(d, input);
         if (dup && !(await confirmBox({ title: 'عملية مشابهة', text: 'سجلت قبل قليل عملية بنفس المبلغ والتصنيف والحساب. تسجلها مرة ثانية؟', ok: 'سجّلها' }))) return false;
