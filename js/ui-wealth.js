@@ -91,20 +91,25 @@ export function register(ctx) {
     const n = nwNow(), cur = disp(), p = n.parts, g = n.gold;
     const tile = (label, inner, nav, sub = '') => `<button class="stat" ${nav}><small>${label}</small><div class="v">${inner}</div>${sub ? `<small>${sub}</small>` : ''}</button>`;
     const m = (v, cls = '') => `<span class="${cls}">${money(v, cur)}</span>`;
+    // 4.7: الأقسام الفاضية لا تُعرض؛ بدلها سطر «أضف» صغير
+    const w = S.data.wealth || {}, hasGold = !!(w.gold?.lots?.length), hasInv = !!(w.trades?.length || w.investments?.length || p.stocks || p.funds || p.other);
+    const hasDebts = !!(p.receivables || p.liabilities || S.data.obligations.length), hasGL = !!(n.realized || n.unrealized) || hasInv;
+    const addLinks = [!hasGold && `<button class="link-btn" data-action="gold-add">ذهب</button>`, !hasInv && `<button class="link-btn" data-nav-to="stocks">أسهم وصناديق</button>`, !hasInv && `<button class="link-btn" data-action="inv-add">استثمار آخر</button>`].filter(Boolean);
     $('v-wealth').innerHTML = `<div class="view-head"><h2>ثروتي</h2></div>
       <div class="card hero"><small>${n.partial ? 'صافي الثروة — جزئي' : 'صافي الثروة'}</small><div class="big"><span class="num">${n.net < 0 ? '-' : ''}${ctx.nf(cur).format(Math.abs(n.net))}</span><span class="cur">${esc(ctx.sym(cur))}</span></div>
         <div class="hero-groups"><span><small>الأصول المقيّمة</small><b class="num">${ctx.nf(cur).format(n.assets)}</b></span><span><small>الالتزامات</small><b class="num">${ctx.nf(cur).format(p.liabilities)}</b></span></div>
         <small>${n.partial ? 'لا يشمل أصولًا غير مقيّمة (انظر الملاحظات) — ليس إجمالي ثروتك الكامل.' : 'الأصول والحقوق المقيّمة − الديون عليّ.'} الأهداف لا تُضاف.</small></div>
       ${n.notes.length ? `<div class="notice">${n.notes.map((x) => `<div>• ${esc(x)}</div>`).join('')}</div>` : ''}
       <h3 class="sec-h">السيولة</h3><div class="stats">${tile('النقد والبنوك والمحافظ', m(p.liquidity), 'data-nav-to="accounts"')}</div>
-      <h3 class="sec-h">الذهب</h3><div class="stats">${tile('الذهب المملوك', `<span class="num">${+g.grams.toFixed(3)}</span> <span class="sym">غ</span>`, 'data-nav-to="gold"', g.valuation ? `مقيّم: ${plain(g.valueDisplay, cur)} (${esc(g.valuation.date)})` : `${g.lots} قطعة · غير مقيّم`)}
-        ${tile('حاسبة الذهب', '<span style="font-size:15px">احسب القيمة بسعرك</span>', 'data-nav-to="gold-calc"')}</div>
-      <h3 class="sec-h">الأسهم والاستثمارات</h3><div class="stats">
-        ${tile('الأسهم', m(p.stocks), 'data-nav-to="stocks"')}${tile('الصناديق وETF', m(p.funds), 'data-nav-to="stocks"')}${tile('استثمارات أخرى', m(p.other), 'data-nav-to="investments"')}</div>
-      <h3 class="sec-h">الحقوق والالتزامات</h3><div class="stats">
-        ${tile('مستحقات لي', m(p.receivables), 'data-action="wealth-debts" data-type="receivable"')}${tile('ديون والتزامات عليّ', m(p.liabilities, 'bad'), 'data-action="wealth-debts" data-type="debt"')}</div>
-      <div class="card"><div class="kpis"><div><small>أرباح/خسائر محققة</small><b>${gl(n.realized, cur)}</b></div><div><small>غير محققة</small><b>${gl(n.unrealized, cur)}</b></div></div>
-        <p class="hint" style="margin-bottom:0">المحققة: من البيع والتوزيعات. غير المحققة: الأسهم والاستثمارات المسعّرة فقط — الذهب غير المقيّم لا يدخل.</p></div>
+      ${hasGold ? `<h3 class="sec-h">الذهب</h3><div class="stats">${tile('الذهب المملوك', `<span class="num">${+g.grams.toFixed(3)}</span> <span class="sym">غ</span>`, 'data-nav-to="gold"', g.valuation ? `مقيّم: ${plain(g.valueDisplay, cur)} (${esc(g.valuation.date)})` : `${g.lots} قطعة · غير مقيّم`)}
+        ${tile('حاسبة الذهب', '<span style="font-size:15px">احسب القيمة بسعرك</span>', 'data-nav-to="gold-calc"')}</div>` : ''}
+      ${hasInv ? `<h3 class="sec-h">الأسهم والاستثمارات</h3><div class="stats">
+        ${tile('الأسهم', m(p.stocks), 'data-nav-to="stocks"')}${tile('الصناديق وETF', m(p.funds), 'data-nav-to="stocks"')}${tile('استثمارات أخرى', m(p.other), 'data-nav-to="investments"')}</div>` : ''}
+      ${hasDebts ? `<h3 class="sec-h">الحقوق والالتزامات</h3><div class="stats">
+        ${tile('مستحقات لي', m(p.receivables), 'data-action="wealth-debts" data-type="receivable"')}${tile('ديون والتزامات عليّ', m(p.liabilities, 'bad'), 'data-action="wealth-debts" data-type="debt"')}</div>` : ''}
+      ${addLinks.length ? `<p class="wealth-add">أضف إلى ثروتك: ${addLinks.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
+      ${hasGL ? `<div class="card"><div class="kpis"><div><small>أرباح/خسائر محققة</small><b>${gl(n.realized, cur)}</b></div><div><small>غير محققة</small><b>${gl(n.unrealized, cur)}</b></div></div>
+        <p class="hint" style="margin-bottom:0">المحققة: من البيع والتوزيعات. غير المحققة: الأسهم والاستثمارات المسعّرة فقط — الذهب غير المقيّم لا يدخل.</p></div>` : ''}
       <div class="card"><h3>توزيع الأصول المقيّمة</h3>${allocBars(p, cur)}</div>
       <div class="card"><h3>تغيّر صافي الثروة</h3>${trendChart(S.data.netWorthHistory || [], cur)}</div>
       <div class="more-grid">

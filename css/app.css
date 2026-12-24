@@ -167,6 +167,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .back { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer; }
 .more-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .more-grid .shortcut { flex-direction: row; justify-content: flex-start; padding: 14px; font-size: calc(15px * var(--fz, 1)); gap: 10px; }
+.more-title { margin: 18px 4px 8px; font-size: calc(14px * var(--fz, 1)); color: var(--muted); font-weight: 600; }
 
 /* الرسوم البيانية */
 .chart { width: 100%; height: auto; display: block; }
@@ -401,6 +402,8 @@ html:has(body.home-b) { background: #0C0E11; }
 .st-total { display: flex; align-items: center; gap: 10px; justify-content: space-between; min-height: 60px; padding: 10px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; text-align: start; flex-wrap: wrap; }
 .st-total small { color: var(--muted); width: 100%; font-size: calc(13px * var(--fz, 1)); }
 .st-total b { font-size: calc(17px * var(--fz, 1)); font-weight: 600; flex: 1; }
+.st-total-top { margin: 4px 0 12px; }
+.st-total-top b { font-size: calc(26px * var(--fz, 1)); font-weight: 700; }
 /* إخفاء المبالغ */
 .st.hide .num, .st.hide .st-rv, .st.hide .st-total b, .st.hide .st-head small { filter: blur(9px); transition: filter .3s ease; user-select: none; }
 .st .num { transition: filter .3s ease; }
@@ -513,3 +516,7 @@ body.simple #v-home .nw-card { display: none !important; } /* 4.6.1: «ثروت�
 .st-links .link-btn { min-height: 44px; padding: 0 10px; font-size: calc(15px * var(--fz, 1)); }
 
 :root[data-font="tajawal"] { --font: 'Tajawal', system-ui, -apple-system, sans-serif; }
+.wealth-add { margin: 14px 4px; color: var(--muted); font-size: calc(14px * var(--fz, 1)); }
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.month-nav b { font-size: calc(17px * var(--fz, 1)); }
+.rep-insight { margin: 12px 0 0; line-height: 1.8; font-size: calc(15px * var(--fz, 1)); }
