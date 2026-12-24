@@ -208,7 +208,7 @@ export function register(ctx) {
     const simple = isSimple();
     return `<div class="card" id="set-mode"><h3>طريقة الاستخدام</h3>
       <div class="seg" role="group" aria-label="طريقة الاستخدام"><button data-action="st-mode" data-id="simple" aria-pressed="${simple}">بسيط</button><button data-action="st-mode" data-id="advanced" aria-pressed="${!simple}">متقدم</button></div>
-      <p class="hint">${simple ? 'البسيط: الرئيسية، العمليات، الميزانيات، التقارير، الديون. الذهب والأسهم والعملاء والزكاة مخفية من القوائم فقط — بياناتها محفوظة وترجع بالمتقدم.' : 'المتقدم: كل المزايا ظاهرة (ثروتي، الذهب، الأسهم، العملاء والمشاريع، الزكاة).'}</p></div>`;
+      <p class="hint">${simple ? 'البسيط: الرئيسية، العمليات، الميزانيات، التقارير، الديون، ثروتي. الذهب والأسهم والعملاء والزكاة مخفية من القوائم فقط — بياناتها محفوظة وترجع بالمتقدم.' : 'المتقدم: كل المزايا ظاهرة (ثروتي، الذهب، الأسهم، العملاء والمشاريع، الزكاة).'}</p></div>`;
   }
   const prevAfter = ctx.afterRender;
   ctx.afterRender = () => {

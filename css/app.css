@@ -467,8 +467,8 @@ html:has(body.home-b) { background: #0C0E11; }
 .nav-simple { display: none !important; }
 body.simple .nav-simple { display: flex !important; }
 body.simple .bottom-nav [data-nav="wealth"] { display: none !important; }
-body.simple :is(#v-more, #v-home) :is([data-nav-to="wealth"], [data-nav-to="gold"], [data-nav-to="gold-calc"], [data-nav-to="stocks"], [data-nav-to="investments"], [data-nav-to="zakat"], [data-nav-to="performance"], [data-nav-to="clients"], [data-shortcut="clients"]),
-body.simple #v-home :is(.nw-card, .hs-card[data-nav-to="wealth"]) { display: none !important; }
+body.simple :is(#v-more, #v-home) :is([data-nav-to="gold"], [data-nav-to="gold-calc"], [data-nav-to="stocks"], [data-nav-to="investments"], [data-nav-to="zakat"], [data-nav-to="performance"], [data-nav-to="clients"], [data-shortcut="clients"]),
+body.simple #v-home .nw-card { display: none !important; } /* 4.6.1: «ثروتي» تبقى ظاهرة في البسيط */
 /* 4.2: أقسام الإعدادات */
 .set-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 10px; margin-bottom: 4px; background: var(--bg); scrollbar-width: none; }
 .set-nav::-webkit-scrollbar { display: none; }

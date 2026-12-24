@@ -1980,7 +1980,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.6\.0/);
+  assert.match(cache, /4\.6\.1/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2050,6 +2050,7 @@ test('4.2 الوضع البسيط: جهاز جديد يبدأ بسيطًا، ا�
   assert.equal(await page.locator('.bottom-nav [data-nav="budgets"]').isVisible(), true);
   assert.equal(await page.locator('#v-more [data-nav-to="gold"]').isVisible(), false);
   assert.equal(await page.locator('#v-more [data-nav-to="reports"]').isVisible(), true);
+  assert.equal(await page.locator('#v-more [data-nav-to="wealth"]').isVisible(), true, '4.6.1: ثروتي ظاهرة في البسيط');
   await page.click('.bottom-nav [data-nav="budgets"]'); await page.waitForSelector('#v-budgets.active');
   // الإعدادات: أقسام سريعة + التبديل للمتقدم
   await page.evaluate(() => { location.hash = '#/settings'; }); await page.waitForSelector('#set-mode');
