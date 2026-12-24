@@ -540,8 +540,10 @@ test('14. Google Drive: أقل صلاحية، نسخ مشفر، استعادة،
   // نسخ تلقائي بعد تفعيله وتعديل البيانات
   await page.locator('#driveAuto').check();
   await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('folosi_drive_v1'))).includes('auto'));
-  await page.waitForTimeout(1500);
-  const countAfterAuto = Object.values(drive.files).filter((f) => f.body).length;
+  // الرفع التلقائي غير متزامن: ننتظر حدوثه (حتى 10 ثوانٍ) بدل مهلة ثابتة كانت تفشل على مشغّل CI البطيء
+  const uploaded = () => Object.values(drive.files).filter((f) => f.body).length;
+  for (let i = 0; i < 50 && uploaded() < 2; i++) await page.waitForTimeout(200);
+  const countAfterAuto = uploaded();
   assert.ok(countAfterAuto >= 2, 'نسخة تلقائية رُفعت');
   // حذف كل البيانات: لا رفع نسخة فارغة ولا استعادة تلقائية
   await page.getByRole('button', { name: 'حذف جميع بياناتي' }).click();
