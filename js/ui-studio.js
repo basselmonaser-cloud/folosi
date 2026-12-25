@@ -142,17 +142,19 @@ export function register(ctx) {
       <div class="st-top"><div><span class="st-rec"><i></i>${esc(DOW[now.getDay()])}</span><h2 class="st-h">لقطة اليوم</h2></div>
         <div class="st-tools"><button class="hbtn" data-action="st-hide" aria-label="إخفاء المبالغ" title="إخفاء المبالغ"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${s_hide_slash}</svg></button><button class="hbtn" data-action="home-style" aria-label="تغيير الواجهة" title="تغيير الواجهة">${icon('i-gear')}</button></div></div>
       <button class="st-total st-total-top" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>
-      <section class="st-hero ${T.state || 'idle'}">
+      ${T.mode === 'nolimit' ? `<section class="st-hero idle st-compact">
+        <div><small>${heroLabel}</small><div class="st-big"><span class="num st-count" data-val="${heroVal.toFixed(2)}" data-prev="${lastHero == null ? 0 : lastHero}">${n0(heroVal)}</span><span class="sym">${SYMB()}</span></div><small class="st-sub">${sub}</small></div>
+        <button class="st-cta" data-action="st-budget-total">حدد ميزانية الشهر</button></section>` : `<section class="st-hero ${T.state || 'idle'}">
         <div class="st-ringbox">${ringSVG(T.frac || 0, T.state || 'idle', T.mode === 'limit')}
           <div class="st-center"><small>${heroLabel}</small><div class="st-big"><span class="num st-count" data-val="${heroVal.toFixed(2)}" data-prev="${lastHero == null ? 0 : lastHero}">${n0(heroVal)}</span><span class="sym">${SYMB()}</span></div><small class="st-sub">${sub}</small></div></div>
         <p class="st-phrase">${phrase}</p>
-        ${T.mode === 'nolimit' ? `<button class="st-cta" data-action="st-budget-total">حدد ميزانية الشهر</button>` : `<div class="st-mini"><div><small>صرف الشهر</small><b>${num(n0(T.spentMonth))}</b></div><div><small>${T.overMonth ? 'تجاوز الشهر' : 'باقي الشهر'}</small><b class="${T.overMonth ? 'bad' : ''}">${num(n0(Math.abs(T.monthLeft)))}</b></div><div><small>أيام باقية</small><b>${num(T.daysLeft)}</b></div></div>`}
-      </section>
+        <div class="st-mini"><div><small>صرف الشهر</small><b>${num(n0(T.spentMonth))}</b></div><div><small>${T.overMonth ? 'تجاوز الشهر' : 'باقي الشهر'}</small><b class="${T.overMonth ? 'bad' : ''}">${num(n0(Math.abs(T.monthLeft)))}</b></div><div><small>أيام باقية</small><b>${num(T.daysLeft)}</b></div></div>
+      </section>`}
       ${startCard()}
       ${subsCard()}
       ${alerts.length ? `<section class="st-alerts">${alerts.slice(0, 3).map((a) => `<button class="st-alert ${a.pct >= 1 ? 'bad' : 'warn'}" data-nav-to="budgets"><span>${a.pct >= 1 ? 'تجاوزت' : 'وصلت ' + Math.round(a.pct * 100) + '٪ من'} ميزانية «${esc(a.cat)}»</span><b>${num(n0(a.spent))} من ${num(n0(a.lim))}</b></button>`).join('')}</section>` : ''}
       <section class="st-card"><div class="st-head"><h3>آخر ٧ أيام</h3><small>${num(n0(sum(expenses(C.dateStr(new Date(Date.now() - 6 * 864e5)), T.t))))} ${SYMB()}</small></div>${weekBars()}${(() => { const w = weekInsight(); return w ? `<p class="st-insight">${esc(w)}</p>` : ''; })()}</section>
-      <section class="st-links"><button class="link-btn" data-nav-to="budgets">الميزانيات</button><span aria-hidden="true">·</span><button class="link-btn" data-nav-to="monthreport">تقرير الشهر</button><span aria-hidden="true">·</span><button class="link-btn" data-action="st-import">استيراد</button></section>
+      <section class="st-links"><button class="link-btn" data-nav-to="budgets">الميزانيات</button><span aria-hidden="true">·</span><button class="link-btn" data-nav-to="reports">التقارير</button><span aria-hidden="true">·</span><button class="link-btn" data-action="st-import">استيراد</button></section>
       <section class="st-card"><div class="st-head"><h3>آخر العمليات</h3><button class="link-btn" data-nav-to="history">الكل</button></div>
         ${recent.length ? `<ul class="st-list">${recent.map(row).join('')}</ul>` : '<div class="empty">لا توجد عمليات بعد.<br><button class="btn primary" style="margin-top:12px" data-action="quick-add">أضف أول عملية</button></div>'}</section>
     </div>`;
@@ -165,7 +167,7 @@ export function register(ctx) {
     return `<section class="st-card st-subs"><div class="st-head"><h3>اشتراكاتك الشهرية</h3><small>${num(n0(tot))} ${SYMB()} شهريًا</small></div>
       ${subs.slice(0, 4).map((s) => `<div class="st-kv"><span>${esc(s.name)}</span><b>${num(n0(s.amount))}</b></div>`).join('')}
       <p class="muted" style="margin:4px 0 0">في شي منها ما تستخدمه؟ إلغاؤه يوفر عليك ${num(n0(tot * 12))} ${SYMB()} بالسنة لو ألغيتها كلها.</p>
-      <div class="actions"><button class="btn small" data-action="st-subs-seen">شفتها</button><button class="btn small" data-nav-to="monthreport">التفاصيل</button></div></section>`;
+      <div class="actions"><button class="btn small" data-action="st-subs-seen">شفتها</button><button class="btn small" data-nav-to="reports">التفاصيل</button></div></section>`;
   }
   // بطاقة «ابدأ هنا»: ٣ خطوات وتختفي لما تكتمل
   function startCard() {
@@ -335,14 +337,17 @@ export function register(ctx) {
   function viewBudgets() {
     const d = S.data, s = st(), T = today(), rows = new Map(budgetRows().map((r) => [r.cat, r]));
     const [f, t] = monthBounds(T.m), cs = byCat(expenses(f, t));
-    const cats = [...new Set([...Object.keys(s.budgets), ...d.categories.expense])];
+    const cats = [...new Set([...Object.keys(s.budgets), ...d.categories.expense, ...Object.keys(cs)])];
     cats.sort((a, b) => (rows.has(b) ? 1 : 0) - (rows.has(a) ? 1 : 0) || (cs[b] || 0) - (cs[a] || 0));
     const bar = (pct) => `<div class="st-bar ${pct >= 1 ? 'bad' : pct >= 0.8 ? 'warn' : ''}"><span style="width:${Math.min(100, Math.round(pct * 100))}%"></span></div>`;
+    // 4.8: المصروف عليها أو ذات الحد أولًا، والباقي مطوي
+    const used = cats.filter((c) => rows.has(c) || cs[c]), rest = cats.filter((c) => !rows.has(c) && !cs[c]);
+    const budgetList = (list) => `<ul class="st-list">${list.map((c) => { const r = rows.get(c), sp = cs[c] || 0; return `<li><button class="st-brow" data-action="st-budget-cat" data-id="${esc(c)}"><div class="st-kv"><span>${esc(c)}</span><b>${r ? `${num(n0(sp))} من ${num(n0(r.lim))}` : (sp ? `${num(n0(sp))} <small>· بدون حد</small>` : '<small>بدون حد</small>')}</b></div>${r ? bar(r.pct) : ''}</button></li>`; }).join('')}</ul>`;
     $('v-budgets').innerHTML = `${head('الميزانيات', 'home')}
       <div class="st-card"><div class="st-head"><h3>ميزانية الشهر الكلية</h3><button class="link-btn" data-action="st-budget-total">${s.monthly ? 'تعديل' : 'تحديد'}</button></div>
         ${s.monthly ? `<div class="st-kv"><span>${esc(monthLabel(T.m))}</span><b>${num(n0(T.spentMonth))} من ${num(n0(s.monthly))} ${SYMB()}</b></div>${bar(T.spentMonth / s.monthly)}<small class="muted">منها يطلع لك «باقي اليوم» في الرئيسية.</small>` : '<p class="muted">حدد كم تبي تصرف هذا الشهر، وفلوسي يحسب لك كم باقي كل يوم.</p>'}</div>
       <div class="st-card"><div class="st-head"><h3>ميزانية كل تصنيف</h3><small>تنبيه عند ٨٠٪</small></div>
-        <ul class="st-list">${cats.map((c) => { const r = rows.get(c), sp = cs[c] || 0; return `<li><button class="st-brow" data-action="st-budget-cat" data-id="${esc(c)}"><div class="st-kv"><span>${esc(c)}</span><b>${r ? `${num(n0(sp))} من ${num(n0(r.lim))}` : (sp ? `${num(n0(sp))} <small>· بدون حد</small>` : '<small>بدون حد</small>')}</b></div>${r ? bar(r.pct) : ''}</button></li>`; }).join('')}</ul></div>`;
+        ${budgetList(used)}${rest.length ? `<details class="more"${used.length ? '' : ' open'}><summary>كل التصنيفات (${rest.length})</summary>${budgetList(rest)}</details>` : ''}</div>`;
   }
   function budgetTotal() {
     const a3 = [1, 2, 3].map((k) => { const [a, b] = monthBounds(shiftMonth(C.today().slice(0, 7), -k)); return sum(expenses(a, b)); }).filter((x) => x > 0);
@@ -377,28 +382,21 @@ export function register(ctx) {
     }
     return out.sort((a, b) => b.amount - a.amount);
   }
-  function viewReport() {
-    const T = today(), m = /^\d{4}-\d{2}$/.test(S.param) ? S.param : T.m, [f, to] = monthBounds(m), l = expenses(f, to), exp = sum(l);
-    const [pf, pt] = monthBounds(shiftMonth(m, -1)), prev = sum(expenses(pf, pt));
-    let inc = 0; for (const t of S.data.transactions) if (t.type === 'income' && !t.excludeFromReports && !t.link && t.date >= f && t.date <= to) { const v = toDisp(t); if (v) inc += v; }
-    const dim = Number(to.slice(8)), days = m === T.m ? T.day : dim, avg = exp / Math.max(1, days);
-    const cs = Object.entries(byCat(l)).sort((a, b) => b[1] - a[1]), bud = st().budgets;
+  // 4.8: «تقرير الشهر» اندمج في «التقارير» — هذه أقسامه الإضافية داخل العرض الشهري
+  ctx.monthExtra = (m) => {
+    const [f, to] = monthBounds(m), l = expenses(f, to), subs = subscriptions();
     const mer = {}; for (const x of l) { const k = (x.t.merchant || x.t.note || '').trim(); if (k) mer[k] = (mer[k] || 0) + x.v; }
-    const topM = Object.entries(mer).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const big = [...l].sort((a, b) => b.v - a.v).slice(0, 3);
-    const dayTot = {}; for (const x of l) dayTot[x.t.date] = (dayTot[x.t.date] || 0) + x.v; const peak = Object.entries(dayTot).sort((a, b) => b[1] - a[1])[0];
-    const delta = prev > 0 ? Math.round(((exp - prev) / prev) * 100) : null, subs = subscriptions(), mx = cs[0]?.[1] || 1;
-    $('v-monthreport').innerHTML = `${head('تقرير الشهر', 'home')}
-      <div class="st-monthnav"><button class="hbtn" data-nav-to="monthreport/${shiftMonth(m, -1)}" aria-label="الشهر السابق">${icon('i-back')}</button><b>${esc(monthLabel(m))}</b><button class="hbtn" data-nav-to="monthreport/${shiftMonth(m, 1)}" aria-label="الشهر التالي" style="transform:scaleX(-1)">${icon('i-back')}</button></div>
-      <section class="st-hero idle st-rep"><small>إجمالي الصرف</small><div class="st-big">${num(n0(exp))}<span class="sym">${SYMB()}</span></div>
-        <p class="st-phrase">${delta == null ? 'لا توجد بيانات للشهر السابق للمقارنة' : delta === 0 ? 'نفس الشهر السابق' : delta > 0 ? `أعلى من الشهر السابق بـ ${delta}٪` : `أقل من الشهر السابق بـ ${-delta}٪`}</p>
-        <div class="st-mini"><div><small>الدخل</small><b>${num(n0(inc))}</b></div><div><small>الصافي</small><b class="${inc - exp < 0 ? 'bad' : ''}">${num(n0(inc - exp))}</b></div><div><small>معدل اليوم</small><b>${num(n0(avg))}</b></div></div></section>
-      ${l.length ? `<section class="st-card"><div class="st-head"><h3>وين راحت فلوسك</h3></div>${cs.map(([c, v]) => { const b = Number(bud[c]) || 0; return `<div class="st-kv"><span>${esc(c)}</span><b>${num(n0(v))} <small>${Math.round((v / exp) * 100)}٪</small></b></div><div class="st-bar ${b && v / b >= 1 ? 'bad' : b && v / b >= 0.8 ? 'warn' : ''}"><span style="width:${Math.round((v / mx) * 100)}%"></span></div>`; }).join('')}</section>
-      ${topM.length ? `<section class="st-card"><div class="st-head"><h3>أكثر التجار</h3></div>${topM.map(([k, v]) => `<div class="st-kv"><span>${esc(k)}</span><b>${num(n0(v))} ${SYMB()}</b></div>`).join('')}</section>` : ''}
-      <section class="st-card"><div class="st-head"><h3>أكبر المصاريف</h3></div>${big.map((x) => `<div class="st-kv"><span>${esc(x.t.merchant || x.t.category)} <small>${esc(dateLabel(x.t.date))}</small></span><b>${num(n0(x.v))} ${SYMB()}</b></div>`).join('')}${peak ? `<small class="muted">أكثر يوم صرفًا: ${esc(dateLabel(peak[0]))} (${n0(peak[1])} ${esc(sym(disp()))})</small>` : ''}</section>` : '<div class="empty">لا مصروفات في هذا الشهر.</div>'}
-      <section class="st-card"><div class="st-head"><h3>اشتراكات ومدفوعات متكررة</h3></div>
-        ${subs.length ? `<p class="muted">اكتشفتها من عملياتك (نفس التاجر بمبلغ قريب في أكثر من شهر). تكلفتها: <b>${n0(subs.reduce((a, b) => a + b.amount, 0))}</b> ${SYMB()} شهريًا.</p>${subs.slice(0, 8).map((s) => `<div class="st-kv"><span>${esc(s.name)} <small>${s.months} شهور</small></span><b>${num(n0(s.amount))} ${s.tracked ? '<small>✓ مسجّل</small>' : `<button class="btn small" data-action="st-sub-add" data-id="${esc(s.key)}">أضف للمتكرر</button>`}</b></div>`).join('')}` : '<p class="muted">ما لقيت اشتراكات بعد. تظهر هنا لما يتكرر نفس التاجر بنفس المبلغ تقريبًا في شهرين.</p>'}</section>
-      <button class="btn block" data-action="st-share" data-id="${esc(m)}" style="margin-top:12px">مشاركة ملخص الشهر</button>`;
+    const topM = Object.entries(mer).sort((a, b) => b[1] - a[1]).slice(0, 5), big = [...l].sort((a, b) => b.v - a.v).slice(0, 3);
+    const T = today(), dayTot = {}; for (const x of l) dayTot[x.t.date] = (dayTot[x.t.date] || 0) + x.v;
+    const peak = Object.entries(dayTot).sort((a, b) => b[1] - a[1])[0], avg = sum(l) / Math.max(1, m === T.m ? T.day : Number(to.slice(8)));
+    return `${topM.length ? `<div class="card"><h3>أكثر التجار</h3>${topM.map(([k, v]) => `<div class="st-kv"><span>${esc(k)}</span><b>${num(n0(v))} ${SYMB()}</b></div>`).join('')}</div>` : ''}
+      ${big.length ? `<div class="card"><h3>أكبر المصاريف</h3>${big.map((x) => `<div class="st-kv"><span>${esc(x.t.merchant || x.t.category)} <small>${esc(dateLabel(x.t.date))}</small></span><b>${num(n0(x.v))} ${SYMB()}</b></div>`).join('')}<small class="muted">معدل اليوم ${n0(avg)}${peak ? ` · أكثر يوم صرفًا: ${esc(dateLabel(peak[0]))} (${n0(peak[1])})` : ''}</small></div>` : ''}
+      ${subs.length ? `<div class="card"><h3>اشتراكات ومدفوعات متكررة</h3><p class="muted">نفس التاجر بمبلغ قريب في أكثر من شهر. تكلفتها <b>${n0(subs.reduce((a, b) => a + b.amount, 0))}</b> ${SYMB()} شهريًا.</p>${subs.slice(0, 8).map((s) => `<div class="st-kv"><span>${esc(s.name)} <small>${s.months} شهور</small></span><b>${num(n0(s.amount))} ${s.tracked ? '<small>✓ مسجّل</small>' : `<button class="btn small" data-action="st-sub-add" data-id="${esc(s.key)}">أضف للمتكرر</button>`}</b></div>`).join('')}</div>` : ''}
+      <button class="btn block" data-action="st-share" data-id="${esc(m)}" style="margin:12px 0">مشاركة ملخص الشهر</button>`;
+  };
+  function viewReport() { // روابط قديمة #/monthreport
+    if (/^\d{4}-\d{2}$/.test(S.param)) S.rep.month = S.param;
+    S.rep.mode = 'month'; location.replace('#/reports');
   }
   async function subAdd(key) {
     const s = subscriptions().find((x) => x.key === key); if (!s) return;

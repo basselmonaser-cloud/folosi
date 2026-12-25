@@ -520,3 +520,11 @@ body.simple #v-home .nw-card { display: none !important; } /* 4.6.1: «ثروت�
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .month-nav b { font-size: calc(17px * var(--fz, 1)); }
 .rep-insight { margin: 12px 0 0; line-height: 1.8; font-size: calc(15px * var(--fz, 1)); }
+/* 4.8 */
+.st-hero.st-compact { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 30px; text-align: start; }
+.st-hero.st-compact .st-big { font-size: calc(30px * var(--fz, 1)); }
+.st-hero.st-compact .st-cta { flex: none; margin: 0; font-size: calc(14px * var(--fz, 1)); }
+details.more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; margin-top: 8px; }
+details.more > summary::after { content: '▾'; margin-inline-start: 6px; }
+details.more[open] > summary::after { content: '▴'; }
+.f-lab { display: flex; flex-direction: column; font-size: calc(13px * var(--fz, 1)); color: var(--muted); }
