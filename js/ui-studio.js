@@ -139,7 +139,7 @@ export function register(ctx) {
     const row = (t) => `<li><button class="st-row" data-action="open-tx" data-id="${esc(t.id)}"><span class="st-dot ${t.type === 'income' ? 'in' : 'out'}"></span><span class="st-rt"><b>${esc(t.merchant || t.category)}</b><small>${esc(t.merchant ? t.category : (acc(t.accountId)?.name || ''))} · ${esc(dateLabel(t.date))}</small></span><span class="st-rv ${t.type === 'income' ? 'in' : ''}">${t.type === 'income' ? '+' : '−'}${num(n2(t.amount, t.currency))} <small>${esc(sym(t.currency))}</small></span></button></li>`;
     return `<div class="st">
       <div class="st-top"><div><span class="st-rec"><i></i>${esc(DOW[now.getDay()])}</span><h2 class="st-h">لقطة اليوم</h2></div>
-        <div class="st-tools"><button class="hbtn" data-action="home-style" aria-label="تغيير الواجهة" title="تغيير الواجهة">${icon('i-gear')}</button></div></div>
+        <div class="st-tools"><button class="hbtn" data-action="home-style" aria-label="شكل الشاشة الرئيسية" title="شكل الشاشة الرئيسية">${icon('i-grid')}</button></div></div>
       <button class="st-total st-total-top" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>
       ${T.mode === 'nolimit' ? `<section class="st-hero idle st-compact">
         <div><small>${heroLabel}</small><div class="st-big"><span class="num st-count" data-val="${heroVal.toFixed(2)}" data-prev="${lastHero == null ? 0 : lastHero}">${n0(heroVal)}</span><span class="sym">${SYMB()}</span></div><small class="st-sub">${sub}</small></div>

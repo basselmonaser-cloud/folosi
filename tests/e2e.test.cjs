@@ -1985,7 +1985,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.9\.0/);
+  assert.match(cache, /4\.10\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2335,6 +2335,29 @@ test('4.9 الرئيسية الكلاسيكية: الاختصارات تحت ا�
   await page.click('#accentSw [data-accent="green"]');
   assert.equal((await read()).a, 'green');
   assert.equal(await page.evaluate(() => localStorage.getItem('folosi_ui_accent_custom_v1')), null);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+// ================= 4.10: أعلى أهدأ، رئيسية أوضح، قفل أوضح =================
+test('4.10 تراجع/إعادة تظهران عند الحاجة فقط، وبلا بلاطات أصفار، وشاشة القفل بلا زر حذف ظاهر', async () => {
+  const { ctx, page } = await newApp({ studio: false });
+  await addAccount(page, 'بنك-هدوء', 500);
+  await classicHome(page);
+  assert.equal(await page.locator('#redoBtn').isVisible(), false, 'الإعادة مخفية ما لم يوجد ما يُعاد');
+  assert.equal(await page.locator('#v-home [data-nav-to="detail/debt"]').count(), 0, 'لا بلاطة ديون عند الصفر');
+  assert.equal(await page.locator('#v-home [data-nav-to="detail/receivable"]').count(), 0);
+  assert.equal(await page.locator('#v-home .hs-switch-btn').innerText(), 'شكل الشاشة الرئيسية');
+  await enableLock(page);
+  await page.click('[data-action="lock-now"]').catch(async () => { await page.evaluate(() => window.__folosi && 0); });
+  await lockedScreen(page);
+  assert.equal(await page.locator('#lock #wipeLocked').count(), 0, 'زر الحذف ليس على شاشة الرمز');
+  assert.ok(await page.locator('#lock [data-k="ok"]').evaluate((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)'), 'زر «فتح» مميز');
+  await page.click('#forgot');
+  await page.waitForSelector('#lock .wipe-box');
+  assert.equal(await page.locator('#lock #wipeLocked').isVisible(), false, 'مطوي داخل «لا أملك المفتاح»');
+  await page.click('#lock .wipe-box summary');
+  assert.equal(await page.locator('#lock #wipeLocked').isVisible(), true);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

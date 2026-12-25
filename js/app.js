@@ -299,8 +299,8 @@ function renderHome() {
     <div class="stats">
       <button class="stat" data-nav-to="detail/income"><small>دخل الشهر</small><div class="v good">${money(sum.income, cur)}</div></button>
       <button class="stat" data-nav-to="detail/expense"><small>مصروف الشهر</small><div class="v bad">${money(sum.expense, cur)}</div></button>
-      <button class="stat" data-nav-to="detail/receivable"><small>مستحقات لي</small><div class="v">${money(ob.receivable.total, cur)}</div></button>
-      <button class="stat" data-nav-to="detail/debt"><small>ديون عليّ</small><div class="v">${money(ob.debt.total, cur)}</div></button>
+      ${ob.receivable.total > 0 ? `<button class="stat" data-nav-to="detail/receivable"><small>مستحقات لي</small><div class="v">${money(ob.receivable.total, cur)}</div></button>` : ''}
+      ${ob.debt.total > 0 ? `<button class="stat" data-nav-to="detail/debt"><small>ديون عليّ</small><div class="v">${money(ob.debt.total, cur)}</div></button>` : ''}
     </div>
     ${due.length ? `<div class="card"><div class="card-head"><h3>يحتاج انتباهك</h3></div><ul class="list">${due.join('')}</ul></div>` : ''}
     <div class="card"><div class="card-head"><h3>آخر العمليات</h3><button class="link-btn" data-nav-to="history">عرض الكل</button></div>
@@ -1440,17 +1440,18 @@ function lockScreen(vault, mode = 'secret') {
   if (mode === 'recovery') {
     el.innerHTML = `<div class="box"><img src="./icons/icon-192.png" alt=""><h2>مفتاح الاسترداد</h2><p class="muted">أدخل المفتاح الذي حفظته عند تفعيل القفل.</p>
       <input id="recIn" dir="ltr" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" style="text-align:center"><div class="err-msg" id="lockErr"></div>
-      <button class="btn primary block" id="recGo" style="margin-top:12px">فتح</button><button class="link-btn" id="backSecret" style="margin-top:10px">رجوع</button></div>`;
+      <button class="btn primary block" id="recGo" style="margin-top:12px">فتح</button><button class="link-btn" id="backSecret" style="margin-top:10px">رجوع</button><details class="wipe-box"><summary>لا أملك المفتاح ولا الرمز</summary><p class="muted">يمكنك مسح التطبيق من هذا الجهاز والبدء من جديد. لا يمكن استعادة بياناتك إلا من نسخة احتياطية.</p><button class="btn ghost-danger block" id="wipeLocked">حذف البيانات والبدء من جديد</button></details></div>`;
+    $('wipeLocked').onclick = () => confirmWipe();
     $('backSecret').onclick = () => lockScreen(vault);
     $('recGo').onclick = () => tryUnlock(vault, () => Sec.openVaultWithSecret(vault, $('recIn').value, 'recovery'), true);
     return;
   }
   el.innerHTML = `<div class="box"><img src="./icons/icon-192.png" alt=""><h2>فلوسي مقفل</h2><p class="muted">${kind === 'pin' ? 'أدخل رمزك' : 'أدخل كلمة المرور'}</p>
-    ${kind === 'pin' ? `<div class="dots" id="dots"></div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}<button class="fn" data-k="del">مسح</button><button data-k="0">0</button><button class="fn" data-k="ok">فتح</button></div>`
+    ${kind === 'pin' ? `<div class="dots" id="dots"></div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}<button class="fn" data-k="del" aria-label="مسح رقم">⌫</button><button data-k="0">0</button><button class="fn ok" data-k="ok" aria-label="فتح">فتح</button></div>`
       : `<input type="password" id="pwIn" autocomplete="current-password" style="text-align:center"><button class="btn primary block" id="pwGo" style="margin-top:12px">فتح</button>`}
     <div class="err-msg" id="lockErr">${wait ? `محاولات كثيرة خاطئة. انتظر ${wait} ثانية.` : ''}</div>
     ${vault.keys.passkey ? `<button class="btn block" id="pkGo" style="margin-top:10px">فتح بـ Face ID</button>` : ''}
-    <div class="actions" style="justify-content:center;margin-top:18px"><button class="link-btn" id="forgot">نسيت الرمز؟</button><button class="link-btn" id="wipeLocked" style="color:var(--bad)">حذف البيانات والبدء من جديد</button></div></div>`;
+    <div class="actions" style="justify-content:center;margin-top:18px"><button class="link-btn" id="forgot">نسيت الرمز؟</button></div></div>`;
   let entry = '';
   const dots = () => { const d = $('dots'); if (d) d.innerHTML = Array.from({ length: Math.max(6, entry.length) }, (_, i) => `<i class="${i < entry.length ? 'on' : ''}"></i>`).join(''); };
   dots();
@@ -1462,7 +1463,6 @@ function lockScreen(vault, mode = 'secret') {
   $('pwIn') && ($('pwIn').onkeydown = (e) => e.key === 'Enter' && submit($('pwIn').value));
   $('pkGo') && ($('pkGo').onclick = () => tryUnlock(vault, () => Sec.openVaultWithPasskey(vault), false, null, true));
   $('forgot').onclick = () => lockScreen(vault, 'recovery');
-  $('wipeLocked').onclick = () => confirmWipe();
 }
 const faceIdError = (err) => toast(err?.code === 'prf' ? 'جهازك أو متصفحك لا يدعم فتح فلوسي المشفر بـ Face ID (يتطلب iOS 18+). لم يُفعّل شيء.' : err?.name === 'NotAllowedError' ? 'تم الإلغاء' : 'تعذر تفعيل Face ID', true);
 // خطوتان: التسجيل، ثم (إن لم يُرجع Safari السر مباشرة) ضغطة ثانية للتأكيد — Safari يشترط ضغطة مستخدم لكل طلب Face ID
