@@ -1668,7 +1668,7 @@ test('4.0 البحث والتنبيهات والمجدولة والأهداف م
   // بحث
   await page.click('#searchBtn'); await page.waitForSelector('#v-search.active');
   await page.fill('#srQ', 'مميز'); await page.waitForFunction(() => document.querySelectorAll('#v-search .list li').length === 1);
-  await page.selectOption('#srK', 'account'); await page.waitForFunction(() => /لا نتائج/.test(document.getElementById('v-search').innerText));
+  await page.click('#srMore > summary'); await page.selectOption('#srK', 'account'); await page.waitForFunction(() => /لا نتائج/.test(document.getElementById('v-search').innerText));
   // مجدولة مرة واحدة
   await page.evaluate(() => (location.hash = '#/recurring'));
   await page.click('[data-action="add-rec"]');
@@ -1788,6 +1788,7 @@ test('4.1 صرفية اليوم: الحلقة تحسب باقي اليوم وت�
   assert.equal(await page.locator('#v-home .st-week .st-wcol').count(), 7);
   // ميزانية تصنيف: تنبيه ٨٠٪ ثم التجاوز
   await page.evaluate(() => (location.hash = '#/budgets')); await page.waitForSelector('#v-budgets.active');
+  await page.evaluate(() => document.querySelectorAll('#v-budgets details.more').forEach((d) => (d.open = true)));
   await page.click('#v-budgets [data-action="st-budget-cat"][data-id="مطاعم وتوصيل"]');
   await page.fill('#sheet [name=amount]', '100'); await page.click('#sheet button[type=submit]'); await sheetClosed(page);
   await quick(page, { amount: '85', merchant: 'ستاربكس' });
@@ -1865,21 +1866,21 @@ test('4.1 تقرير الشهر: مقارنة بالشهر السابق، أكث
     add('46', 'NETFLIX.COM', 'ترفيه', `${m}-01`); add('300', 'نون', 'تسوق', `${m}-01`); add('900', 'إيكيا', 'تسوق', `${m}-01`); add('60', 'Uber', 'مواصلات', `${m}-01`);
     d.updatedAt = new Date().toISOString(); location.hash = '#/monthreport';
   });
-  await page.waitForSelector('#v-monthreport.active');
-  const t = await page.locator('#v-monthreport').innerText();
-  assert.match(t, /أعلى من الشهر السابق بـ 140٪/, '1306 مقابل 545');
+  await page.waitForSelector('#v-reports.active');
+  const t = await page.locator('#v-reports').innerText();
+  assert.match(t, /مصروفك أكثر من الشهر الماضي بـ 140٪/, '1306 مقابل 545');
   assert.match(t, /أكثر التجار[\s\S]*إيكيا[\s\S]*نون/);
   assert.match(t, /أكبر المصاريف[\s\S]*إيكيا/);
   assert.match(t, /اشتراكات ومدفوعات متكررة[\s\S]*Netflix/i);
-  await page.click('#v-monthreport [data-action="st-sub-add"]'); await confirmModal(page);
+  await page.click('#v-reports [data-action="st-sub-add"]'); await confirmModal(page);
   await page.waitForFunction(() => window.__folosi.data.recurring.some((r) => /netflix/i.test(r.name)));
   const r = (await state(page)).recurring.find((x) => /netflix/i.test(x.name));
   assert.equal(r.frequency, 'monthly'); assert.equal((await state(page)).transactions.length, 6, 'إضافة المتكرر لا تخصم شيئًا');
   await page.evaluate(() => (location.hash = '#/history')); await page.evaluate(() => (location.hash = '#/monthreport'));
-  assert.match(await page.locator('#v-monthreport').innerText(), /✓ مسجّل/);
+  assert.match(await page.locator('#v-reports').innerText(), /✓ مسجّل/);
   // الشهر السابق
-  await page.locator('#v-monthreport .st-monthnav .hbtn').first().click();
-  await page.waitForFunction(() => /\b545\b/.test(document.getElementById('v-monthreport').innerText), null, { timeout: 5000 });
+  await page.locator('#v-reports [data-rep-step="-1"]').click();
+  await page.waitForFunction(() => /\b545\b/.test(document.getElementById('v-reports').innerText), null, { timeout: 5000 });
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });
@@ -1982,7 +1983,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.7\.0/);
+  assert.match(cache, /4\.8\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2273,6 +2274,33 @@ test('4.7 تنظيف الواجهة: لا تصنيف مسبق، المزيد ب�
   const label = await page.locator('#v-reports .month-nav b').innerText();
   await page.click('#v-reports [data-rep-step="-1"]');
   assert.notEqual(await page.locator('#v-reports .month-nav b').innerText(), label);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.8 الملاحظات الستة: بطاقة الرئيسية، تقرير واحد، إضافة دين مختصرة، فتح الدين من الحركة، الميزانيات، البحث', async () => {
+  const { ctx, page } = await newApp({ studio: true });
+  await addAccount(page, 'بنك-٤٨', 5000);
+  await page.evaluate(() => { location.hash = '#/more'; location.hash = '#/home'; }); await page.waitForSelector('#v-home .st-compact');
+  assert.equal(await page.locator('#v-home .st-ring').count(), 0);
+  await page.evaluate(() => { location.hash = '#/more'; }); await page.waitForSelector('#v-more.active');
+  assert.equal(await page.locator('#v-more [data-nav-to="monthreport"]').count(), 0);
+  await page.evaluate(() => { location.hash = '#/monthreport'; }); await page.waitForSelector('#v-reports.active');
+  await page.evaluate(() => { location.hash = '#/debts'; }); await page.click('#v-debts [data-action="add-ob"]');
+  const s = sheet(page);
+  assert.equal(await s.locator('[name=phone]').isVisible(), false, 'التفاصيل مطوية');
+  await s.locator('[name=party]').fill('ناصر'); await s.locator('[name=amount]').fill('200');
+  await s.locator('[data-pick="origin"][data-value="lent"]').click();
+  await s.locator('button[type=submit]').click(); await sheetClosed(page);
+  await page.evaluate(() => { location.hash = '#/history'; }); await page.click('#v-history [data-action="open-tx"] >> nth=0');
+  await s.locator('[data-action="open-ob"]').click();
+  assert.match(await s.locator('h2').innerText(), /ناصر/);
+  await page.locator('#sheet [data-close]').click();
+  await page.evaluate(() => { location.hash = '#/budgets'; }); await page.waitForSelector('#v-budgets.active');
+  assert.ok(await page.locator('#v-budgets details.more').count() === 1);
+  await page.click('#searchBtn'); await page.waitForSelector('#v-search.active');
+  assert.equal(await page.locator('#srK').isVisible(), false);
+  await page.click('#srMore > summary'); assert.equal(await page.locator('#srK').isVisible(), true);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

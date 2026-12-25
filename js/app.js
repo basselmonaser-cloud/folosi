@@ -470,7 +470,7 @@ function openTxDetail(id) {
       ${linkInfo ? `<li class="item"><div class="body"><div class="sub">ارتباط</div><div class="title">${linkInfo}${t.excludeFromReports ? ' · لا تُحتسب دخلًا أو مصروفًا' : ''}</div></div></li>` : ''}
     </ul>
     ${CTX.attachList ? CTX.attachList('tx', t.id) : ''}
-    <div class="actions">${t.link ? '' : `<button class="btn primary" data-action="edit-tx" data-id="${esc(t.id)}">تعديل</button>`}${t.link || t.origCurrency ? '' : `<button class="btn" data-action="st-split" data-id="${esc(t.id)}">تقسيم على تصنيفات</button>`}${t.link && ASSET_LINK[t.link.kind] ? '' : `<button class="btn ghost-danger" data-action="del-tx" data-id="${esc(t.id)}">حذف</button>`}</div>`);
+    <div class="actions">${t.link?.kind === 'obligation' && S.data.obligations.some((o) => o.id === t.link.id) ? `<button class="btn primary" data-action="open-ob" data-id="${esc(t.link.id)}">فتح الدين</button>` : ''}${t.link ? '' : `<button class="btn primary" data-action="edit-tx" data-id="${esc(t.id)}">تعديل</button>`}${t.link || t.origCurrency ? '' : `<button class="btn" data-action="st-split" data-id="${esc(t.id)}">تقسيم على تصنيفات</button>`}${t.link && ASSET_LINK[t.link.kind] ? '' : `<button class="btn ghost-danger" data-action="del-tx" data-id="${esc(t.id)}">حذف</button>`}</div>`);
 }
 async function deleteTx(id) {
   const t = S.data.transactions.find((x) => x.id === id); if (!t) return;
@@ -747,15 +747,16 @@ function openObForm(type = 'receivable', id) {
     ${o ? '' : `<div class="seg" style="margin-top:8px"><button type="button" aria-pressed="true">دين جديد</button><button type="button" data-action="pick-ob" data-mode="add" data-from-form="1">إضافة لدين سابق</button></div>`}
     <label for="op">اسم الشخص أو الجهة</label><input id="op" name="party" required maxlength="100" value="${esc(o?.party || '')}">
     ${o ? '' : '<div id="omSim" hidden></div>'}
-    <div class="grid2" style="grid-template-columns:2fr 1fr"><div><label for="oa">المبلغ الكامل</label><input id="oa" name="amount" inputmode="decimal" required value="${esc(o?.amount || '')}"></div><div><label>العملة</label><select name="currency" ${o ? 'disabled' : ''}>${currencyOptions(o?.currency || disp())}</select></div></div>
-    <div class="grid2"><div><label>رقم التواصل</label><input name="phone" type="tel" dir="ltr" maxlength="35" value="${esc(o?.phone || '')}"></div><div><label>تاريخ الاستحقاق</label><input type="date" name="due" value="${esc(o?.due || '')}"></div></div>
-    <label for="oRem">التذكير قبل الاستحقاق بـ (أيام)</label><input id="oRem" name="remindDays" inputmode="numeric" value="${esc(o?.remindDays ?? 3)}">
+    <div class="grid2" style="grid-template-columns:1fr 1fr"><div><label for="oa">المبلغ الكامل</label><input id="oa" name="amount" inputmode="decimal" required value="${esc(o?.amount || '')}"></div><div><label>العملة</label><select name="currency" ${o ? 'disabled' : ''}>${currencyOptions(o?.currency || disp())}</select></div></div>
     ${o ? `<p class="hint">أصل الدين: ${esc(C.DEBT_ORIGINS[o.type][o.origin] || 'من إصدار سابق')}. لا يمكن تغييره بعد الإنشاء لأنه يحدد أثر الدفعات المسجلة.</p>`
       : `<label>ما أصل هذا الدين؟</label><input type="hidden" name="origin" value=""><div class="origin-list" id="omOrig"></div>
       <div class="hint" id="omH">اختر أحد الخيارات — يحدد هل يتغير رصيد حساباتك الآن، وهل يُحتسب السداد مصروفًا/دخلًا.</div>
       <div id="omAcc" hidden><label id="omL"></label><select name="movementAccountId">${accountOptions(null)}</select>
       <div class="grid2"><div><label>تاريخ الحركة</label><input type="date" name="date" value="${C.today()}"></div><div id="omFx" hidden><label id="omFxL"></label><input name="movementRate" inputmode="decimal"></div></div></div>`}
-    <label>ملاحظة</label><input name="note" maxlength="300" value="${esc(o?.note || '')}">`, {
+    <details class="more"${o ? ' open' : ''}><summary>تفاصيل أكثر (رقم، استحقاق، ملاحظة)</summary>
+    <div class="grid2"><div><label>رقم التواصل</label><input name="phone" type="tel" dir="ltr" maxlength="35" value="${esc(o?.phone || '')}"></div><div><label>تاريخ الاستحقاق</label><input type="date" name="due" value="${esc(o?.due || '')}"></div></div>
+    <label for="oRem">التذكير قبل الاستحقاق بـ (أيام)</label><input id="oRem" name="remindDays" inputmode="numeric" value="${esc(o?.remindDays ?? 3)}">
+    <label>ملاحظة</label><input name="note" maxlength="300" value="${esc(o?.note || '')}"></details>`, {
     onReady: (b, form) => !o && setPick(form, 'type', type),
     onChange: (form) => {
       if (o) return;
@@ -962,6 +963,7 @@ function renderReports() {
     ${(CTX.reportCards || []).map((f) => { try { return f(range); } catch { return ''; } }).join('')}
     <div class="card"><h3>المصروف حسب التصنيف</h3>${catBars(s.byCategory.expense, cur, '')}</div>
     <div class="card"><h3>الدخل حسب التصنيف</h3>${catBars(s.byCategory.income, cur, 'good')}</div>
+    ${r.mode === 'month' && CTX.monthExtra ? CTX.monthExtra(r.month) : ''}
     <div class="card"><h3>السيولة المتوقعة خلال 30 يومًا</h3>
       <div class="kpis" style="margin-top:8px"><div><small>الرصيد الآن</small><b>${money(liq.cash, cur)}</b></div><div><small>داخل متوقع</small><b class="good">${money(liq.incoming, cur)}</b></div><div><small>خارج متوقع</small><b class="bad">${money(liq.outgoing, cur)}</b></div></div>
       <p>الرصيد المتوقع في ${esc(liq.until)}: <b class="${liq.projected >= 0 ? 'good' : 'bad'}">${money(liq.projected, cur)}</b></p>
@@ -1051,7 +1053,7 @@ function renderMore() {
   const groups = [
     ['يومي', [['history', 'i-list', 'سجل العمليات'], ['accounts', 'i-wallet', 'الحسابات'], ['@transfer', 'i-swap', 'تحويل بين الحسابات'], ['debts', 'i-hand', 'الديون'],
       ['budgets', 'i-target', 'الميزانيات'], ['recurring', 'i-bill', 'المجدولة والمتكررة'], ['goals', 'i-target', 'الأهداف'], ['clients', 'i-users', 'العملاء والمشاريع']]],
-    ['ثروتي والتقارير', [['wealth', 'i-gold', 'ثروتي'], ['reports', 'i-chart', 'التقارير'], ['monthreport', 'i-chart', 'تقرير الشهر'], ['zakat', 'i-hand', 'الزكاة'], ['converter', 'i-swap', 'محول العملات']]],
+    ['ثروتي والتقارير', [['wealth', 'i-gold', 'ثروتي'], ['reports', 'i-chart', 'التقارير'], ['zakat', 'i-hand', 'الزكاة'], ['converter', 'i-swap', 'محول العملات']]],
     ['الإعدادات والأدوات', [['settings', 'i-gear', 'الإعدادات'], ['dataio', 'i-arrow-in', 'استيراد وتصدير'], ['@st-guide', 'i-wallet', 'تسجيل تلقائي'], ['integrity', 'i-lock', 'سلامة البيانات'], ['audit', 'i-list', 'سجل التعديلات']]],
   ];
   const btn = ([v, i, l]) => `<button class="shortcut" ${v[0] === '@' ? `data-action="${v.slice(1)}"` : `data-nav-to="${v}"`}><span class="ico">${icon(i)}</span><span>${l}</span></button>`;
