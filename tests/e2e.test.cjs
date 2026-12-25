@@ -1985,7 +1985,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.11\.0/);
+  assert.match(cache, /4\.12\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2394,6 +2394,40 @@ test('4.11 سعر الريال اليمني: رقم غير منطقي يُرفض
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('folosi_rates_v1') || localStorage.getItem(Object.keys(localStorage).find((k) => /rates/.test(k)) || '') || '{}').yer?.sanaa), undefined);
   await s.locator('#ySanaa').fill('140');
   await s.locator('button[type=submit]').click(); await sheetClosed(page);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.12 العملاء: دفعة «سجل فقط» بلا حساب، حسبة المتفق/المستلم/السوق، ومقارنة فترتين', async () => {
+  const { ctx, page } = await newApp({ studio: false });
+  await addAccount(page, 'بنك-عملاء', 1000, 'SAR');
+  await page.evaluate(async () => { const C = await import('./js/core.js'); const d = window.__folosi.data;
+    C.addProject(d, { client: 'سالم', name: 'شعار', amount: '1000', currency: 'SAR', start: '2026-10-01' });
+    C.addProject(d, { client: 'منى', name: 'موقع', amount: '500', currency: 'SAR', start: '2026-11-01' });
+    window.__folosi.setRates(window.__folosi.rates); });
+  const bal0 = await balanceOf(page, 'بنك-عملاء');
+  await page.evaluate(() => (location.hash = '#/clients')); await page.waitForSelector('#v-clients.active');
+  assert.match(await page.locator('#v-clients .kpis').innerText(), /1,500/);
+  await page.locator('#v-clients .item', { hasText: 'سالم' }).click();
+  await page.click('[data-action="pay"]');
+  const s = sheet(page);
+  await s.locator('#payRO').check();
+  assert.equal(await s.locator('#payAccBox').isHidden(), true, 'لا اختيار حساب');
+  await s.locator('[name=amount]').fill('400'); await s.locator('[name=date]').fill('2026-10-12');
+  await s.locator('button[type=submit]').click(); await page.waitForSelector('#sheet .tag:has-text("سجل فقط")');
+  const d = await state(page);
+  assert.equal(d.transactions.length, 0, 'لا حركة'); assert.equal(await balanceOf(page, 'بنك-عملاء'), bal0, 'الرصيد كما هو');
+  assert.equal(d.projects.find((p) => p.client === 'سالم').payments[0].recordOnly, true);
+  await page.locator('#sheet [data-close]').click();
+  assert.match(await page.locator('#v-clients .kpis').innerText(), /400/);
+  // المقارنة
+  await page.click('[data-action="clients-compare"]'); await page.waitForSelector('#cmpOut .card');
+  await page.click('#cmpMode [data-m="year"]');
+  await page.waitForFunction(() => document.getElementById('cmpOut').innerText.includes('مستلم'));
+  assert.ok((await page.locator('#cmpA option').count()) >= 5);
+  await page.selectOption('#cmpA', String(new Date().getFullYear()));
+  await page.waitForFunction(() => /400/.test(document.getElementById('cmpOut').innerText));
+  assert.match(await page.locator('#cmpOut').innerText(), /سالم/);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

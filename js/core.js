@@ -1,6 +1,6 @@
 // فلوسي — منطق البيانات (بدون واجهة). كل الدوال هنا قابلة للاختبار في Node.
 export const SCHEMA = 5;
-export const APP_VERSION = '4.11.0';
+export const APP_VERSION = '4.12.0';
 
 export const STORAGE_KEYS = Object.freeze({
   data: 'folosi_v2',            // المفتاح الأصلي — لا يتغير حفاظًا على بيانات المستخدمين
@@ -639,9 +639,10 @@ export function addProject(data, input) {
   const p = { id: uid(), created: Date.now(), client: text(input.client, 90) || fail('اكتب اسم العميل'),
     phone: text(input.phone, 35), name: text(input.name, 110) || fail('اكتب اسم المشروع'),
     amount: requireAmount(input.amount, currency, 'قيمة الاتفاق'), currency, due: optDate(input.due), note: text(input.note, 300), payments: [], paid: 0, archived: false };
+  if (input.start) p.start = optDate(input.start); // 4.12: تاريخ الاتفاق (اختياري) للمقارنات
   data.projects.push(p);
   const initial = optionalAmount(input.initialPaid, currency, 'المبلغ المدفوع');
-  if (initial > 0) addPayment(data, 'project', p.id, { amount: initial, accountId: input.initialAccountId, date: input.initialDate, received: input.initialReceived });
+  if (initial > 0) addPayment(data, 'project', p.id, { amount: initial, accountId: input.initialAccountId, date: input.initialDate || (input.initialRecordOnly ? input.start : undefined), received: input.initialReceived, recordOnly: input.initialRecordOnly });
   return p;
 }
 export function updateProject(data, id, input) {
@@ -649,10 +650,42 @@ export function updateProject(data, id, input) {
   p.client = text(input.client, 90) || fail('اكتب اسم العميل');
   p.name = text(input.name, 110) || fail('اكتب اسم المشروع');
   p.phone = text(input.phone, 35); p.note = text(input.note, 300); p.due = optDate(input.due);
+  if (input.start !== undefined) { if (input.start) p.start = optDate(input.start); else delete p.start; }
   const amount = requireAmount(input.amount, p.currency, 'قيمة الاتفاق');
   if (amount + 1e-9 < paidOf(p)) fail('قيمة الاتفاق أقل من المدفوع');
   p.amount = amount;
   return touch(p);
+}
+// 4.12: حسبة العملاء — المتفق عليه، المستلم، وما في السوق (المتبقي) بعملة العرض
+export function clientsOverview(data, rates, display = data.settings.displayCurrency) {
+  const missing = new Set(); let agreed = 0, received = 0, market = 0;
+  for (const p of data.projects) {
+    const a = convert(p.amount, p.currency, display, rates), r = convert(paidOf(p), p.currency, display, rates), m = convert(remainingOf(p), p.currency, display, rates);
+    if (a === null) { missing.add(p.currency); continue; }
+    agreed += a; received += r; market += m;
+  }
+  return { agreed: round(agreed, display), received: round(received, display), market: round(market, display), missing: [...missing], display };
+}
+const startOf = (p) => p.start || new Date(p.created || 0).toISOString().slice(0, 10);
+// مقارنة فترتين لكل عميل: المستلم (بتاريخ الدفعة)، والمتفق عليه لمشاريع بدأت في الفترة
+export function clientsCompare(data, A, B, rates, display = data.settings.displayCurrency) {
+  const by = new Map(), missing = new Set(), tot = { a: 0, b: 0, agreedA: 0, agreedB: 0, newA: 0, newB: 0 };
+  const row = (c) => { if (!by.has(c)) by.set(c, { client: c, a: 0, b: 0, agreedA: 0, agreedB: 0 }); return by.get(c); };
+  const inR = (d, R) => !!d && d >= R.from && d <= R.to;
+  for (const p of data.projects) {
+    for (const [R, k] of [[A, 'a'], [B, 'b']]) {
+      for (const pay of p.payments || []) if (inR(pay.date, R)) {
+        const v = convert(pay.amount, p.currency, display, rates); if (v === null) { missing.add(p.currency); continue; }
+        row(p.client)[k] += v; tot[k] += v;
+      }
+      if (inR(startOf(p), R)) {
+        const v = convert(p.amount, p.currency, display, rates); if (v === null) { missing.add(p.currency); continue; }
+        row(p.client)[k === 'a' ? 'agreedA' : 'agreedB'] += v; tot[k === 'a' ? 'agreedA' : 'agreedB'] += v; tot[k === 'a' ? 'newA' : 'newB']++;
+      }
+    }
+  }
+  const rows = [...by.values()].filter((r) => r.a || r.b || r.agreedA || r.agreedB).map((r) => ({ ...r, a: round(r.a, display), b: round(r.b, display), diff: round(r.a - r.b, display) })).sort((x, y) => (y.a + y.b) - (x.a + x.b));
+  return { rows, totals: Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, k.startsWith('new') ? v : round(v, display)])), missing: [...missing], display };
 }
 // أصل الدين يحدد أثر السداد على التقارير، والرصيد يتغير مرة واحدة فقط في كل الحالات:
 //  دين عليّ:  received = استلمت المال في حساب (يدخل الحساب الآن، والسداد حركة رصيد فقط)
@@ -771,9 +804,24 @@ export function findDuplicatePayment(data, kind, id, input, now = Date.now(), wi
   return (item.payments || []).find((p) => Math.abs(p.amount - n) < 1e-9 && p.accountId === input.accountId && p.date === (input.date || today()) && now - (p.created || 0) < windowMs) || null;
 }
 // دفعة لمشروع أو دين: تُسجل مرة واحدة كحركة واحدة مرتبطة — الرصيد يتغير مرة واحدة، والمتبقي ينخفض بالمقدار نفسه
+// 4.12: دفعة «سجل فقط» لمشروع: تدخل في المستلم والمتبقي وفي المقارنات، ولا تلمس أي حساب ولا أي تقرير دخل (للدفعات القديمة المسجلة سابقًا في حساب)
+function recordOnlyFields(item, input, excludeId) {
+  const amount = requireAmount(input.amount, item.currency, 'قيمة الدفعة');
+  const others = round((item.payments || []).filter((p) => p.id !== excludeId).reduce((a, p) => a + Number(p.amount || 0), 0), item.currency);
+  const rem = round(Math.max(0, item.amount - others), item.currency);
+  if (amount - rem > 1e-9) fail(`الدفعة أكبر من المتبقي (${rem})`);
+  return { amount, date: input.date ? optDate(input.date) : today() };
+}
 export function addPayment(data, kind, id, input) {
   const item = itemOf(data, kind, id);
   if (item.archived) fail('هذا السجل مؤرشف — ألغِ الأرشفة أولًا');
+  if (input.recordOnly === true || input.recordOnly === 'on' || input.recordOnly === '1') {
+    if (kind !== 'project') fail('خيار «سجل فقط» متاح لدفعات المشاريع');
+    const { amount, date } = recordOnlyFields(item, input);
+    const rp = { id: uid(), created: Date.now(), amount, received: 0, date, accountId: null, txId: null, recordOnly: true };
+    item.payments.push(rp); item.paid = paidOf(item);
+    return rp;
+  }
   const { amount, received, date, acc } = paymentTxFields(data, kind, item, input);
   const p = { id: uid(), created: Date.now(), amount, received, date, accountId: acc.id };
   const isIn = kind === 'project' || item.type === 'receivable';
@@ -793,6 +841,7 @@ export function updatePayment(data, kind, id, paymentId, input) {
   if (item.archived) fail('السجل مؤرشف — ألغِ الأرشفة أولًا');
   const p = item.payments.find((x) => x.id === paymentId) || fail('الدفعة غير موجودة');
   if (p.legacy) fail('هذه دفعة من إصدار سابق دون حركة مرتبطة — لا يمكن تعديلها');
+  if (p.recordOnly) { const { amount, date } = recordOnlyFields(item, input, paymentId); Object.assign(p, { amount, date }); item.paid = paidOf(item); return p; }
   const { amount, received, date, acc } = paymentTxFields(data, kind, item, input, paymentId);
   Object.assign(p, { amount, received, date, accountId: acc.id });
   const t = data.transactions.find((x) => x.id === p.txId);
