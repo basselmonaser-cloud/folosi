@@ -89,30 +89,39 @@ export function register(ctx) {
   const costsText = (costs) => Object.entries(costs).map(([c, v]) => plain(v, c)).join(' + ') || '—';
   function renderWealth() {
     const n = nwNow(), cur = disp(), p = n.parts, g = n.gold;
-    const tile = (label, inner, nav, sub = '') => `<button class="stat" ${nav}><small>${label}</small><div class="v">${inner}</div>${sub ? `<small>${sub}</small>` : ''}</button>`;
+    // 4.11: صفوف مضغوطة بدل بلاطات نصف عرض، وكل صف صفري يختفي، وجملة تنبيه واحدة بدل ثلاث
+    const row = (ico, label, sub, value, nav) => `<li><button class="item" ${nav}><span class="ico">${ctx.icon(ico)}</span><div class="body"><div class="title">${label}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="amt">${value}</div></button></li>`;
     const m = (v, cls = '') => `<span class="${cls}">${money(v, cur)}</span>`;
-    // 4.7: الأقسام الفاضية لا تُعرض؛ بدلها سطر «أضف» صغير
     const w = S.data.wealth || {}, hasGold = !!(w.gold?.lots?.length), hasInv = !!(w.trades?.length || w.investments?.length || p.stocks || p.funds || p.other);
-    const hasDebts = !!(p.receivables || p.liabilities || S.data.obligations.length), hasGL = !!(n.realized || n.unrealized) || hasInv;
+    const hasObl = !!(p.receivables || p.liabilities || S.data.obligations.length), hasGL = !!(n.realized || n.unrealized) || hasInv;
     const addLinks = [!hasGold && `<button class="link-btn" data-action="gold-add">ذهب</button>`, !hasInv && `<button class="link-btn" data-nav-to="stocks">أسهم وصناديق</button>`, !hasInv && `<button class="link-btn" data-action="inv-add">استثمار آخر</button>`].filter(Boolean);
+    const whole = (v) => { const o = ctx.nf(cur).resolvedOptions(); return new Intl.NumberFormat(o.locale, { ...o, minimumFractionDigits: Number.isInteger(v) ? 0 : o.minimumFractionDigits }).format(v); };
+    const goldSub = g.valuation ? `مقيّم: ${plain(g.valueDisplay, cur)} (${esc(g.valuation.date)})` : `${g.lots} قطعة · غير مقيّم`;
+    const own = [
+      row('i-wallet', 'النقد والبنوك والمحافظ', '', m(p.liquidity), 'data-nav-to="accounts"'),
+      hasGold && row('i-gold', 'الذهب', goldSub, `<span class="num">${+g.grams.toFixed(3)}</span> <span class="sym">غ</span>`, 'data-nav-to="gold"'),
+      p.stocks > 0 && row('i-chart', 'الأسهم', '', m(p.stocks), 'data-nav-to="stocks"'),
+      p.funds > 0 && row('i-chart', 'الصناديق وETF', '', m(p.funds), 'data-nav-to="stocks"'),
+      p.other > 0 && row('i-target', 'استثمارات أخرى', '', m(p.other), 'data-nav-to="investments"'),
+      p.receivables > 0 && row('i-users', 'مستحقات لي', '', m(p.receivables), 'data-action="wealth-debts" data-type="receivable"'),
+    ].filter(Boolean).join('');
+    const owe = (p.liabilities > 0 || S.data.obligations.length) ? row('i-bill', 'ديون والتزامات عليّ', '', m(p.liabilities, 'bad'), 'data-action="wealth-debts" data-type="debt"') : '';
+    const goldNote = n.partial && g.grams > 0 && !g.valuation ? ` الذهب (${+g.grams.toFixed(3)} غ) غير مقيَّم، <button class="link-btn" data-nav-to="gold-calc">قيّمه بنفسك</button>` : '';
+    const hist = (S.data.netWorthHistory || []).filter((h) => h.currency === cur);
     $('v-wealth').innerHTML = `<div class="view-head"><h2>ثروتي</h2></div>
-      <div class="card hero"><small>${n.partial ? 'صافي الثروة — جزئي' : 'صافي الثروة'}</small><div class="big"><span class="num">${n.net < 0 ? '-' : ''}${ctx.nf(cur).format(Math.abs(n.net))}</span><span class="cur">${esc(ctx.sym(cur))}</span></div>
-        <div class="hero-groups"><span><small>الأصول المقيّمة</small><b class="num">${ctx.nf(cur).format(n.assets)}</b></span><span><small>الالتزامات</small><b class="num">${ctx.nf(cur).format(p.liabilities)}</b></span></div>
-        <small>${n.partial ? 'لا يشمل أصولًا غير مقيّمة (انظر الملاحظات) — ليس إجمالي ثروتك الكامل.' : 'الأصول والحقوق المقيّمة − الديون عليّ.'} الأهداف لا تُضاف.</small></div>
-      ${n.notes.length ? `<div class="notice">${n.notes.map((x) => `<div>• ${esc(x)}</div>`).join('')}</div>` : ''}
-      <h3 class="sec-h">السيولة</h3><div class="stats">${tile('النقد والبنوك والمحافظ', m(p.liquidity), 'data-nav-to="accounts"')}</div>
-      ${hasGold ? `<h3 class="sec-h">الذهب</h3><div class="stats">${tile('الذهب المملوك', `<span class="num">${+g.grams.toFixed(3)}</span> <span class="sym">غ</span>`, 'data-nav-to="gold"', g.valuation ? `مقيّم: ${plain(g.valueDisplay, cur)} (${esc(g.valuation.date)})` : `${g.lots} قطعة · غير مقيّم`)}
-        ${tile('حاسبة الذهب', '<span style="font-size:15px">احسب القيمة بسعرك</span>', 'data-nav-to="gold-calc"')}</div>` : ''}
-      ${hasInv ? `<h3 class="sec-h">الأسهم والاستثمارات</h3><div class="stats">
-        ${tile('الأسهم', m(p.stocks), 'data-nav-to="stocks"')}${tile('الصناديق وETF', m(p.funds), 'data-nav-to="stocks"')}${tile('استثمارات أخرى', m(p.other), 'data-nav-to="investments"')}</div>` : ''}
-      ${hasDebts ? `<h3 class="sec-h">الحقوق والالتزامات</h3><div class="stats">
-        ${tile('مستحقات لي', m(p.receivables), 'data-action="wealth-debts" data-type="receivable"')}${tile('ديون والتزامات عليّ', m(p.liabilities, 'bad'), 'data-action="wealth-debts" data-type="debt"')}</div>` : ''}
+      <div class="card hero"><small>صافي الثروة${n.partial ? ' <span class="tag warn">جزئي</span>' : ''}</small><div class="big"><span class="num">${n.net < 0 ? '-' : ''}${whole(Math.abs(n.net))}</span><span class="cur">${esc(ctx.sym(cur))}</span></div>
+        <div class="hero-groups"><span><small>الأصول المقيّمة</small><b class="num">${whole(n.assets)}</b></span><span><small>الالتزامات</small><b class="num">${whole(p.liabilities)}</b></span></div>
+        ${n.partial ? `<small>لا يشمل أصولًا غير مقيّمة.${goldNote}</small>` : ''}</div>
+      ${n.notes.filter((x) => !(goldNote && /الذهب/.test(x))).length ? `<div class="notice">${n.notes.filter((x) => !(goldNote && /الذهب/.test(x))).map((x) => `<div>• ${esc(x)}</div>`).join('')}</div>` : ''}
+      <h3 class="sec-h">ما أملكه</h3><div class="card flush"><ul class="list">${own}</ul></div>
+      ${owe ? `<h3 class="sec-h">ما عليّ</h3><div class="card flush"><ul class="list">${owe}</ul></div>` : ''}
       ${addLinks.length ? `<p class="wealth-add">أضف إلى ثروتك: ${addLinks.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
       ${hasGL ? `<div class="card"><div class="kpis"><div><small>أرباح/خسائر محققة</small><b>${gl(n.realized, cur)}</b></div><div><small>غير محققة</small><b>${gl(n.unrealized, cur)}</b></div></div>
-        <p class="hint" style="margin-bottom:0">المحققة: من البيع والتوزيعات. غير المحققة: الأسهم والاستثمارات المسعّرة فقط — الذهب غير المقيّم لا يدخل.</p></div>` : ''}
-      <div class="card"><h3>توزيع الأصول المقيّمة</h3>${allocBars(p, cur)}</div>
-      <div class="card"><h3>تغيّر صافي الثروة</h3>${trendChart(S.data.netWorthHistory || [], cur)}</div>
+        <p class="hint" style="margin-bottom:0">المحققة: من البيع والتوزيعات. غير المحققة: الأسهم والاستثمارات المسعّرة فقط.</p></div>` : ''}
+      ${n.assets > 0 ? `<div class="card"><h3>توزيع الأصول المقيّمة</h3>${allocBars(p, cur)}</div>` : ''}
+      ${hist.length >= 2 ? `<div class="card"><h3>تغيّر صافي الثروة</h3>${trendChart(S.data.netWorthHistory || [], cur)}</div>` : ''}
       <div class="more-grid">
+        ${hasGold ? `<button class="shortcut" data-nav-to="gold-calc"><span class="ico">${ctx.icon('i-gold')}</span><span>حاسبة الذهب</span></button>` : ''}
         <button class="shortcut" data-nav-to="performance"><span class="ico">${ctx.icon('i-chart')}</span><span>الأداء الاستثماري</span></button>
         <button class="shortcut" data-nav-to="zakat"><span class="ico">${ctx.icon('i-hand')}</span><span>حاسبة الزكاة</span></button>
         <button class="shortcut" data-nav-to="reports"><span class="ico">${ctx.icon('i-chart')}</span><span>التقارير</span></button>

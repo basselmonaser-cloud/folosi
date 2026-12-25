@@ -1457,7 +1457,7 @@ test('4.0 الذهب من الواجهة: شراء من البنك بعملة ص
   await page.waitForFunction(() => window.__folosi.data.wealth.gold.valuations?.some((v) => v.approved));
   await page.evaluate(() => (location.hash = '#/wealth')); await page.waitForSelector('#v-wealth.active');
   t = await page.locator('#v-wealth').innerText();
-  assert.match(t, /2,250\.00/, 'بعد الاعتماد فقط'); assert.doesNotMatch(t, /جزئي/);
+  assert.match(t, /2,250(\.00)?/, 'بعد الاعتماد فقط'); assert.doesNotMatch(t, /جزئي/);
   await page.screenshot({ path: path.join(SHOTS, '40-wealth.png'), fullPage: true });
   // تراجع عن الاعتماد ثم البيع
   await undo(page); await undo(page);
@@ -1985,7 +1985,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.10\.0/);
+  assert.match(cache, /4\.11\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2358,6 +2358,42 @@ test('4.10 تراجع/إعادة تظهران عند الحاجة فقط، وب�
   assert.equal(await page.locator('#lock #wipeLocked').isVisible(), false, 'مطوي داخل «لا أملك المفتاح»');
   await page.click('#lock .wipe-box summary');
   assert.equal(await page.locator('#lock #wipeLocked').isVisible(), true);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.11 ثروتي: صفوف مضغوطة، لا صفوف صفرية، لا رسم فارغ، وبلا .00 في الإجمالي', async () => {
+  const { ctx, page } = await newApp({ studio: false });
+  await addAccount(page, 'بنك-ثروة', 20000, 'SAR');
+  await page.evaluate(async () => { const W = await import('./js/wealth.js'); const d = window.__folosi.data;
+    W.addGoldLot(d, { name: 'سبيكة', kind: 'bar', karat: 24, grams: 10, acquisition: 'owned', costKnown: 'no' });
+    window.__folosi.setRates(window.__folosi.rates); });
+  await page.evaluate(() => (location.hash = '#/wealth')); await page.waitForSelector('#v-wealth.active');
+  const t = await page.locator('#v-wealth').innerText();
+  assert.match(t, /ما أملكه/); assert.match(t, /جزئي/); assert.match(t, /10 غ/);
+  assert.doesNotMatch(t, /الصناديق وETF/, 'لا صف صفري');
+  assert.doesNotMatch(t, /تغيّر صافي الثروة/, 'لا رسم فارغ');
+  assert.equal(await page.locator('#v-wealth .stat').count(), 0, 'لا بلاطات');
+  assert.match(await page.locator('#v-wealth .hero .big').innerText(), /^20,000\s*\S*$/);
+  assert.equal(await page.locator('#v-wealth .more-grid .shortcut').count(), 4);
+  await page.locator('#v-wealth .hero .link-btn').click(); await page.waitForSelector('#v-gold-calc.active');
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('4.11 سعر الريال اليمني: رقم غير منطقي يُرفض ولا يُحفظ، والمنطقي يُقبل', async () => {
+  const { ctx, page } = await newApp({ studio: false });
+  await page.evaluate(() => (location.hash = '#/converter')); await page.waitForSelector('#v-converter.active');
+  await page.selectOption('#cvFrom', 'YER');
+  await page.click('[data-action="yer-markets"]');
+  const s = sheet(page);
+  await s.locator('#ySanaa').fill('9000000');
+  await s.locator('button[type=submit]').click();
+  await page.waitForTimeout(300);
+  assert.match(await s.innerText(), /غير منطقي/);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('folosi_rates_v1') || localStorage.getItem(Object.keys(localStorage).find((k) => /rates/.test(k)) || '') || '{}').yer?.sanaa), undefined);
+  await s.locator('#ySanaa').fill('140');
+  await s.locator('button[type=submit]').click(); await sheetClosed(page);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });
