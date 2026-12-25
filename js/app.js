@@ -1040,6 +1040,8 @@ function openYerMarkets(focus) {
       for (const k of ['sanaa', 'aden']) {
         if (v[k] === '') { delete yer[k]; continue; }
         const n = C.parseAmount(v[k]); if (!(n > 0)) throw new C.ValidationError('أدخل سعرًا صحيحًا أكبر من صفر');
+        // 4.11: السعر هنا «كم ريالًا يمنيًا يعادل ريالًا سعوديًا واحدًا» (صنعاء نحو 140، وعدن بالمئات). رقم خارج هذا النطاق خطأ إدخال يفسد كل الأرصدة المحوّلة
+        if (n < 20 || n > 3000) throw new C.ValidationError('السعر غير منطقي: أدخل كم ريالًا يمنيًا يعادل ريالًا سعوديًا واحدًا (مثلًا 140 لصنعاء). لم يُحفظ شيء');
         yer[k] = { ref: 'SAR', value: n, at: new Date().toISOString() };
       }
       if (v.active !== 'auto' && !yer[v.active]) throw new C.ValidationError('أدخل سعر السوق المختار أولًا');

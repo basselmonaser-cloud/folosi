@@ -542,3 +542,10 @@ html.hide-amounts #eyeBtn { color: var(--accent); border-color: var(--accent); }
 .keypad button.fn { color: var(--ink); font-size: calc(22px * var(--fz, 1)); }
 .keypad button.fn.ok { background: var(--accent); color: var(--accent-ink, #fff); border: 0; font-size: calc(17px * var(--fz, 1)); font-weight: 700; }
 .wipe-box { margin-top: 22px; text-align: start; } .wipe-box summary { cursor: pointer; color: var(--muted); font-size: calc(14px * var(--fz, 1)); min-height: 44px; display: flex; align-items: center; }
+
+/* 4.11: ثروتي — صفوف مضغوطة */
+.card.flush { padding: 4px 6px; }
+.card.flush .list { margin: 0; }
+#v-wealth .sec-h { margin: 20px 4px 8px; }
+#v-wealth .hero small .tag { margin-inline-start: 6px; }
+#v-wealth .hero .link-btn { color: inherit; text-decoration: underline; font: inherit; padding: 0; }
