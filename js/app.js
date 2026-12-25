@@ -617,12 +617,42 @@ function projectRow(p) {
   return `<li><button class="item" data-action="open-project" data-id="${esc(p.id)}"><span class="ico">${icon('i-users')}</span><div class="body"><div class="title">${esc(p.client)} — ${esc(p.name)} ${dueTag(p.due, rem)}${p.archived ? ' <span class="tag">مؤرشف</span>' : rem <= 0 ? ' <span class="tag">مكتمل</span>' : ''}</div>
     <div class="progress good"><span style="width:${pct}%"></span></div><div class="sub">المستلم ${plain(C.paidOf(p), p.currency)} من ${plain(p.amount, p.currency)}${p.due ? ' · التحصيل ' + esc(p.due) : ''}</div></div><div class="amt">${money(rem, p.currency)}<small>متبقٍ</small></div></button></li>`;
 }
+function openClientsCompare() {
+  const now = new Date(), y0 = now.getFullYear(), m0 = now.getMonth();
+  const mKey = (back) => { const d = new Date(y0, m0 - back, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const mLabel = (k) => `${MN[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
+  const months = Array.from({ length: 24 }, (_, i) => mKey(i)), years = Array.from({ length: 6 }, (_, i) => String(y0 - i));
+  const opts = (list, sel, lab) => list.map((k) => `<option value="${k}"${k === sel ? ' selected' : ''}>${lab(k)}</option>`).join('');
+  let mode = 'month';
+  sheet('مقارنة العملاء', `<div class="seg" id="cmpMode"><button type="button" data-m="month" aria-pressed="true">شهر بشهر</button><button type="button" data-m="year" aria-pressed="false">سنة بسنة</button></div>
+    <div class="grid2" style="margin-top:10px"><div><label for="cmpA">الفترة الأولى</label><select id="cmpA"></select></div><div><label for="cmpB">تُقارن بـ</label><select id="cmpB"></select></div></div>
+    <div id="cmpOut" style="margin-top:12px"></div>
+    <p class="hint">المستلم يُحسب بتاريخ كل دفعة (بما فيها دفعات «سجل فقط»). المتفق عليه يُحسب للمشاريع التي بدأت في الفترة بتاريخ الاتفاق، أو بتاريخ إضافتها إن لم تحدده.</p>`, {
+    onReady: () => {
+      const fill = () => {
+        const list = mode === 'month' ? months : years, lab = mode === 'month' ? mLabel : (k) => k;
+        $('cmpA').innerHTML = opts(list, list[0], lab); $('cmpB').innerHTML = opts(list, list[1], lab); draw();
+      };
+      const range = (k) => mode === 'month' ? { from: `${k}-01`, to: `${k}-31`, label: mLabel(k) } : { from: `${k}-01-01`, to: `${k}-12-31`, label: k };
+      const draw = () => {
+        const A = range($('cmpA').value), B = range($('cmpB').value), r = C.clientsCompare(S.data, A, B, S.rates, disp()), cur = r.display, t = r.totals;
+        const d = (v) => `<span class="${v > 0 ? 'good' : v < 0 ? 'bad' : ''}">${v > 0 ? '+' : ''}${plain(v, cur)}</span>`;
+        $('cmpOut').innerHTML = `<div class="card"><div class="kpis"><div><small>مستلم ${esc(A.label)}</small><b>${plain(t.a, cur)}</b></div><div><small>مستلم ${esc(B.label)}</small><b>${plain(t.b, cur)}</b></div><div><small>الفرق</small><b>${d(C.round(t.a - t.b, cur))}</b></div></div>
+          <p class="hint" style="margin:8px 0 0">اتفاقات جديدة: ${t.newA} (${plain(t.agreedA, cur)}) مقابل ${t.newB} (${plain(t.agreedB, cur)})</p>${missingNote(r.missing)}</div>
+          ${r.rows.length ? `<ul class="list">${r.rows.map((x) => `<li class="item"><div class="body"><div class="title">${esc(x.client)}</div><div class="sub">${plain(x.a, cur)} ← ${plain(x.b, cur)}</div></div><div class="amt">${d(x.diff)}</div></li>`).join('')}</ul>` : '<div class="empty">لا دفعات ولا اتفاقات في الفترتين</div>'}`;
+      };
+      $('cmpMode').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m; for (const x of $('cmpMode').children) x.setAttribute('aria-pressed', String(x === b)); fill(); };
+      $('cmpA').onchange = draw; $('cmpB').onchange = draw; fill();
+    },
+  });
+}
 function renderClients() {
   const ps = [...S.data.projects].sort((a, b) => (!!a.archived - !!b.archived) || (C.remainingOf(b) > 0) - (C.remainingOf(a) > 0) || String(a.due || '9').localeCompare(String(b.due || '9')));
-  const recv = C.obligationTotals({ ...S.data, obligations: [] }, S.rates).receivable;
+  const recv = C.obligationTotals({ ...S.data, obligations: [] }, S.rates).receivable, ov = C.clientsOverview(S.data, S.rates, disp());
   $('v-clients').innerHTML = `${head('العملاء والمشاريع')}
-    <div class="card"><small>مستحقات العملاء المتبقية</small><div style="font-size:26px;font-weight:700">${money(recv.total, disp())}</div>${missingNote(recv.missing)}</div>
-    <button class="btn primary block" data-action="add-project">إضافة عميل / مشروع</button>
+    <div class="card"><div class="kpis"><div><small>المتفق عليه</small><b>${money(ov.agreed, ov.display)}</b></div><div><small>استلمته</small><b class="good">${money(ov.received, ov.display)}</b></div><div><small>في السوق (متبقٍ)</small><b>${money(ov.market, ov.display)}</b></div></div>${missingNote([...new Set([...recv.missing, ...ov.missing])])}</div>
+    <div class="actions"><button class="btn primary" data-action="add-project">إضافة عميل / مشروع</button><button class="btn" data-action="clients-compare">مقارنة فترتين</button></div>
     <div class="card">${ps.length ? `<ul class="list">${ps.map(projectRow).join('')}</ul>` : '<div class="empty">لا توجد مشاريع بعد</div>'}</div>
     <p class="muted" style="font-size:13px">قيمة الاتفاق لا تُحتسب دخلًا. كل دفعة تستلمها تُسجل مرة واحدة كدخل في الحساب الذي استلمها.</p>`;
 }
@@ -635,16 +665,19 @@ function openProjectForm(id) {
     <label for="pn">اسم المشروع</label><input id="pn" name="name" required maxlength="110" placeholder="مونتاج إعلان، جلسة تصوير…" value="${esc(p?.name || '')}">
     <div class="grid2" style="grid-template-columns:2fr 1fr"><div><label for="pa">قيمة الاتفاق</label><input id="pa" name="amount" inputmode="decimal" required value="${esc(p?.amount || '')}"></div>
       <div><label>العملة</label><select name="currency" ${p ? 'disabled' : ''}>${currencyOptions(p?.currency || disp())}</select></div></div>
+    <label for="pst">تاريخ الاتفاق (اختياري — يُستخدم في مقارنة الأشهر والسنوات)</label><input id="pst" type="date" name="start" value="${esc(p?.start || '')}">
     <label for="pd">موعد التحصيل (اختياري)</label><input id="pd" type="date" name="due" value="${esc(p?.due || '')}">
     ${p ? '' : `<label for="pi">المبلغ المدفوع الآن (اختياري)</label><input id="pi" name="initialPaid" inputmode="decimal" placeholder="0">
-      <div id="piBox" hidden><label>الحساب الذي استقبل الدفعة</label><select name="initialAccountId">${accountOptions(active[0]?.id)}</select>
+      <div id="piBox" hidden><label class="check"><input type="checkbox" name="initialRecordOnly" id="piRO"> سجّلها فقط — لا تضفها لأي حساب (مبلغ قديم)</label>
+      <div id="piAcc"><label>الحساب الذي استقبل الدفعة</label><select name="initialAccountId">${accountOptions(active[0]?.id)}</select></div>
       <div id="piFx" hidden><label id="piFxL">المبلغ المستلم بعملة الحساب</label><input name="initialReceived" inputmode="decimal"></div></div>`}
     <label for="pno">ملاحظات (اختياري)</label><input id="pno" name="note" maxlength="300" value="${esc(p?.note || '')}">`, {
     submit: p ? 'حفظ' : 'إضافة المشروع',
     onChange: (form) => {
       if (p) return;
       const paid = C.parseAmount(form.elements.initialPaid.value) > 0; $('piBox').hidden = !paid;
-      const a = acc(form.elements.initialAccountId?.value), diff = paid && a && a.currency !== form.elements.currency.value;
+      const iro = !!form.elements.initialRecordOnly?.checked; if ($('piAcc')) $('piAcc').hidden = iro;
+      const a = acc(form.elements.initialAccountId?.value), diff = paid && !iro && a && a.currency !== form.elements.currency.value;
       $('piFx').hidden = !diff; if (diff) $('piFxL').textContent = `المبلغ المستلم فعليًا بـ ${a.currency}`;
     },
     onSubmit: (v) => commit((d) => (p ? C.updateProject(d, p.id, v) : C.addProject(d, v)), p ? 'تم الحفظ' : 'تمت إضافة المشروع'),
@@ -652,7 +685,7 @@ function openProjectForm(id) {
 }
 function paymentsList(item, kind) {
   if (!item.payments.length) return '<div class="empty">لا توجد دفعات بعد</div>';
-  return `<ul class="list">${[...item.payments].reverse().map((p) => `<li class="item"><div class="body"><div class="title">${money(p.amount, item.currency)}${p.received && acc(p.accountId)?.currency !== item.currency ? ` <small>(${plain(p.received, acc(p.accountId)?.currency)})</small>` : ''}</div><div class="sub">${p.legacy ? 'مسجلة في نسخة سابقة دون حساب' : `${esc(p.date)} · ${esc(acc(p.accountId)?.name || '—')}`}</div></div>${p.legacy || item.archived ? '' : `<div class="actions" style="margin:0;flex-wrap:nowrap"><button class="btn small" data-action="edit-payment" data-kind="${kind}" data-id="${esc(item.id)}" data-pid="${esc(p.id)}">تعديل</button><button class="btn small ghost-danger" data-action="del-payment" data-kind="${kind}" data-id="${esc(item.id)}" data-pid="${esc(p.id)}">إلغاء</button></div>`}</li>`).join('')}</ul>`;
+  return `<ul class="list">${[...item.payments].reverse().map((p) => `<li class="item"><div class="body"><div class="title">${money(p.amount, item.currency)}${p.received && acc(p.accountId)?.currency !== item.currency ? ` <small>(${plain(p.received, acc(p.accountId)?.currency)})</small>` : ''}</div><div class="sub">${p.legacy ? 'مسجلة في نسخة سابقة دون حساب' : p.recordOnly ? `${esc(p.date)} · <span class="tag">سجل فقط</span> لم تُضف لأي حساب` : `${esc(p.date)} · ${esc(acc(p.accountId)?.name || '—')}`}</div></div>${p.legacy || item.archived ? '' : `<div class="actions" style="margin:0;flex-wrap:nowrap"><button class="btn small" data-action="edit-payment" data-kind="${kind}" data-id="${esc(item.id)}" data-pid="${esc(p.id)}">تعديل</button><button class="btn small ghost-danger" data-action="del-payment" data-kind="${kind}" data-id="${esc(item.id)}" data-pid="${esc(p.id)}">إلغاء</button></div>`}</li>`).join('')}</ul>`;
 }
 const phoneLinks = (phone) => { const n = String(phone || '').replace(/[^\d+]/g, ''); if (n.replace(/\D/g, '').length < 6) return ''; return `<a class="btn small" href="tel:${esc(n)}">اتصال</a><a class="btn small" href="https://wa.me/${esc(n.replace(/^\+/, '').replace(/^00/, ''))}" target="_blank" rel="noopener noreferrer">واتساب</a>`; };
 function openProject(id) {
@@ -676,14 +709,16 @@ function openPayment(kind, id, pid) {
   sheet(pay ? 'تعديل الدفعة' : isIn ? 'تسجيل دفعة مستلمة' : 'تسجيل سداد', `
     <p class="muted">${pay ? 'المتاح لهذه الدفعة' : 'المتبقي'}: ${money(rem, item.currency)}</p>
     <label for="payA">قيمة الدفعة (${esc(item.currency)})</label><input id="payA" name="amount" class="amount-input" inputmode="decimal" value="${esc(pay ? pay.amount : C.remainingOf(item))}" required>
-    <label>${isIn ? 'الحساب الذي استقبل المبلغ' : 'الحساب الذي دُفع منه'}</label><select name="accountId">${S.data.accounts.filter((a) => active.includes(a)).map((a) => `<option value="${esc(a.id)}"${a.id === same?.id ? ' selected' : ''}>${esc(a.name)} — ${a.currency} (${plain(C.balance(S.data, a), a.currency)})</option>`).join('')}</select>
+    ${kind === 'project' && (!pay || pay.recordOnly) ? `<label class="check"><input type="checkbox" name="recordOnly" id="payRO" ${pay?.recordOnly ? 'checked disabled' : ''}> سجّلها فقط — لا تضفها لأي حساب (دفعة قديمة سبق تسجيلها)</label>` : ''}
+    <div id="payAccBox"><label>${isIn ? 'الحساب الذي استقبل المبلغ' : 'الحساب الذي دُفع منه'}</label><select name="accountId">${S.data.accounts.filter((a) => active.includes(a)).map((a) => `<option value="${esc(a.id)}"${a.id === same?.id ? ' selected' : ''}>${esc(a.name)} — ${a.currency} (${plain(C.balance(S.data, a), a.currency)})</option>`).join('')}</select></div>
     <div id="payFx" hidden><label id="payFxL"></label><input name="received" inputmode="decimal" value="${esc(pay && pay.received !== pay.amount ? pay.received : '')}"><div class="hint" id="payFxH"></div></div>
     <label>التاريخ</label><input type="date" name="date" value="${esc(pay?.date || C.today())}">
     <div class="hint">${!counts ? `${isIn ? 'سيزيد' : 'سينقص'} رصيد الحساب فقط — لن تُحتسب دخلًا أو مصروفًا (حسب أصل الدين).` : isIn ? 'ستُسجل كدخل (تحصيل مستحقات) مرة واحدة فقط.' : 'ستُسجل كمصروف (سداد ديون) مرة واحدة فقط.'}${pay ? ' تعديل الدفعة يعدّل حركتها في الحساب معًا.' : ''}</div>`, {
     submit: pay ? 'حفظ التعديل' : 'حفظ الدفعة',
-    onReady: (b, form) => { if (pay) form.dataset.acc = pay.accountId; },
+    onReady: (b, form) => { if (pay) form.dataset.acc = pay.accountId; if (pay?.recordOnly) $('payAccBox').hidden = true; },
     onChange: (form) => {
-      const a = acc(form.elements.accountId.value), diff = a && a.currency !== item.currency; $('payFx').hidden = !diff;
+      const ro = !!form.elements.recordOnly?.checked; $('payAccBox').hidden = ro;
+      const a = acc(form.elements.accountId.value), diff = !ro && a && a.currency !== item.currency; $('payFx').hidden = !diff;
       if (diff) { $('payFxL').textContent = `المبلغ ${isIn ? 'المستلم' : 'المدفوع'} فعليًا بـ ${a.currency}`; const n = C.parseAmount(form.elements.amount.value), r = C.convert(1, item.currency, a.currency, S.rates); if (form.dataset.acc !== a.id) { form.elements.received.value = r && n > 0 ? C.round(n * r, a.currency) : ''; form.dataset.acc = a.id; } $('payFxH').textContent = r ? `بالسعر الحالي ≈ ${plain(n * r, a.currency)}` : 'لا يوجد سعر محفوظ؛ اكتب المبلغ الفعلي.'; }
     },
     onSubmit: async (v) => {
@@ -1641,12 +1676,13 @@ document.addEventListener('click', async (e) => {
         return b.dataset.kind === 'project' ? openProject(id) : openOb(id); }
       case 'account-history': S.hist = { type: 'all', account: id, month: '', q: '' }; closeSheet(); return go('history');
       case 'add-project': return openProjectForm();
+      case 'clients-compare': return openClientsCompare();
       case 'open-project': return openProject(id);
       case 'edit-project': return openProjectForm(id);
       case 'pay': return openPayment(b.dataset.kind, id);
       case 'del-payment': { const coll = b.dataset.kind === 'project' ? S.data.projects : S.data.obligations, it = coll.find((x) => x.id === id), p = it?.payments.find((x) => x.id === b.dataset.pid); if (!p) return;
         const a = acc(p.accountId), isIn = b.dataset.kind === 'project' || it.type === 'receivable';
-        if (await confirmBox({ title: 'إلغاء الدفعة؟', text: `ستُلغى دفعة ${plain(p.amount, it.currency)} وحركتها${a ? ` في «${a.name}» (${isIn ? 'ينقص' : 'يزيد'} الرصيد ${plain(p.received ?? p.amount, a.currency)})` : ''}، ويعود المبلغ إلى المتبقي. يمكنك التراجع بعدها.`, ok: 'إلغاء الدفعة', cancel: 'رجوع', danger: true })) { await commit((d) => C.deletePayment(d, b.dataset.kind, id, b.dataset.pid), 'تم إلغاء الدفعة', { label: `إلغاء دفعة «${it.party || it.client}»` }); b.dataset.kind === 'project' ? openProject(id) : openOb(id); } return; }
+        if (await confirmBox({ title: 'إلغاء الدفعة؟', text: `ستُلغى دفعة ${plain(p.amount, it.currency)}${p.recordOnly ? ' (سجل فقط، لا حساب يتأثر)' : ' وحركتها'}${a ? ` في «${a.name}» (${isIn ? 'ينقص' : 'يزيد'} الرصيد ${plain(p.received ?? p.amount, a.currency)})` : ''}، ويعود المبلغ إلى المتبقي. يمكنك التراجع بعدها.`, ok: 'إلغاء الدفعة', cancel: 'رجوع', danger: true })) { await commit((d) => C.deletePayment(d, b.dataset.kind, id, b.dataset.pid), 'تم إلغاء الدفعة', { label: `إلغاء دفعة «${it.party || it.client}»` }); b.dataset.kind === 'project' ? openProject(id) : openOb(id); } return; }
       case 'del-item': return deleteItemFlow(b.dataset.kind, id);
       case 'add-ob': return openObForm(b.dataset.type);
       case 'open-ob': return openOb(id);
