@@ -136,11 +136,10 @@ export function register(ctx) {
     const recent = [...d.transactions].sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0)).slice(0, 5);
     const byCur = {}; for (const a of d.accounts) if (!a.archived) byCur[a.currency] = (byCur[a.currency] || 0) + C.balance(d, a);
     const curs = Object.entries(byCur).sort((a, b) => (a[0] === cur ? -1 : b[0] === cur ? 1 : 0));
-    const s_hide_slash = s.hide ? '<path d="M3 3l18 18"/>' : '';
     const row = (t) => `<li><button class="st-row" data-action="open-tx" data-id="${esc(t.id)}"><span class="st-dot ${t.type === 'income' ? 'in' : 'out'}"></span><span class="st-rt"><b>${esc(t.merchant || t.category)}</b><small>${esc(t.merchant ? t.category : (acc(t.accountId)?.name || ''))} · ${esc(dateLabel(t.date))}</small></span><span class="st-rv ${t.type === 'income' ? 'in' : ''}">${t.type === 'income' ? '+' : '−'}${num(n2(t.amount, t.currency))} <small>${esc(sym(t.currency))}</small></span></button></li>`;
-    return `<div class="st ${s.hide ? 'hide' : ''}">
+    return `<div class="st">
       <div class="st-top"><div><span class="st-rec"><i></i>${esc(DOW[now.getDay()])}</span><h2 class="st-h">لقطة اليوم</h2></div>
-        <div class="st-tools"><button class="hbtn" data-action="st-hide" aria-label="إخفاء المبالغ" title="إخفاء المبالغ"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${s_hide_slash}</svg></button><button class="hbtn" data-action="home-style" aria-label="تغيير الواجهة" title="تغيير الواجهة">${icon('i-gear')}</button></div></div>
+        <div class="st-tools"><button class="hbtn" data-action="home-style" aria-label="شكل الشاشة الرئيسية" title="شكل الشاشة الرئيسية">${icon('i-grid')}</button></div></div>
       <button class="st-total st-total-top" data-nav-to="detail/balances"><small>أرصدتك${curs.length > 1 ? ' — كل عملة منفصلة' : ''}</small><b>${curs.map(([c, v]) => `${num(n2(v, c))} <span class="sym">${esc(sym(c))}</span>`).join(' · ') || '—'}</b><span aria-hidden="true">‹</span></button>
       ${T.mode === 'nolimit' ? `<section class="st-hero idle st-compact">
         <div><small>${heroLabel}</small><div class="st-big"><span class="num st-count" data-val="${heroVal.toFixed(2)}" data-prev="${lastHero == null ? 0 : lastHero}">${n0(heroVal)}</span><span class="sym">${SYMB()}</span></div><small class="st-sub">${sub}</small></div>
@@ -616,7 +615,6 @@ export function register(ctx) {
       'st-subs-seen': async () => { await commit((d) => { mut(d).subsSeen = C.today().slice(0, 7); }, null, { history: false }); },
       'st-split': (b, id) => { closeSheet(); setTimeout(() => splitSheet(id), 260); },
       'st-mode': async (b, id) => { await commit((d) => { d.settings.simple = id === 'simple'; }, id === 'simple' ? 'الوضع البسيط مفعّل' : 'كل المزايا ظاهرة', { history: false }); },
-      'st-hide': async () => { await commit((d) => { const s = mut(d); s.hide = !s.hide; }, null, { history: false }); },
       'st-budget-total': () => budgetTotal(),
       'st-budget-cat': (b, id) => budgetCat(id),
       'st-sub-add': (b, id) => subAdd(id),
