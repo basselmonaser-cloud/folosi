@@ -41,7 +41,7 @@ export function register(ctx) {
   const days = (date) => Math.round((Date.parse(date + 'T12:00:00') - Date.parse(C.today() + 'T12:00:00')) / 864e5);
   const whenLabel = (date) => { const n = days(date); return n < 0 ? `متأخر ${-n} يوم` : n === 0 ? 'اليوم' : n === 1 ? 'غدًا' : `بعد ${n} يوم`; };
   const multi = (m) => Object.entries(m).map(([c, v]) => amt(v, c)).join(' · ') || amt(0, S.data.settings.displayCurrency);
-  const switcher = `<div class="hs-switch"><button class="link-btn hs-switch-btn" data-action="home-style">${icon('i-gear')}<span>تغيير الواجهة</span></button></div>`;
+  const switcher = `<div class="hs-switch"><button class="link-btn hs-switch-btn" data-action="home-style">${icon('i-grid')}<span>شكل الشاشة الرئيسية</span></button></div>`;
   const pct = (a, b) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
   const txRow = (t) => `<li class="hs-row"><div class="hs-row-body"><span class="hs-row-t">${esc(t.category)}</span><span class="hs-row-s">${esc(accName(t.accountId))} · ${esc(dateLabel(t.date))}</span></div><span class="hs-row-v ${t.type === 'income' ? 'hs-in' : ''}">${amt(t.type === 'income' ? t.amount : -t.amount, t.currency, true)}</span></li>`;
   const upRow = (i) => `<li class="hs-row"><span class="hs-badge ${i.overdue || days(i.date) <= 3 ? 'hs-warn' : ''}">${Math.max(0, days(i.date))}ي</span><div class="hs-row-body"><span class="hs-row-t">${esc(i.label)}</span><span class="hs-row-s">${esc(i.sub)} · ${esc(whenLabel(i.date))}${i.kind === 'recurring' ? ' · لا يُخصم قبل تأكيدك' : ''}</span></div><span class="hs-row-v">${amt(i.dir === 'in' ? i.amount : -i.amount, i.currency, true)}</span></li>`;
