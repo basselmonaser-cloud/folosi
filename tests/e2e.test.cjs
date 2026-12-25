@@ -1798,11 +1798,13 @@ test('4.1 صرفية اليوم: الحلقة تحسب باقي اليوم وت�
   await toastHas(page, /تجاوزت ميزانية «مطاعم وتوصيل»/);
   await goHome(page); assert.match(await page.locator('#v-home .st-alerts').innerText(), /تجاوزت ميزانية «مطاعم وتوصيل»/);
   // إخفاء المبالغ
-  await page.click('#v-home [data-action="st-hide"]');
-  await page.waitForSelector('#v-home .st.hide');
-  assert.equal((await state(page)).settings.studio.hide, true);
+  await page.click('#eyeBtn');
+  await page.waitForFunction(() => document.documentElement.classList.contains('hide-amounts'));
   assert.equal(await page.locator('#v-home .st-count').evaluate((e) => getComputedStyle(e).filter.includes('blur')), true);
-  await page.click('#v-home [data-action="st-hide"]'); await page.waitForSelector('#v-home .st:not(.hide)');
+  assert.equal(await page.getAttribute('#eyeBtn', 'aria-pressed'), 'true');
+  await page.reload(); await ready(page);
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('hide-amounts')), true, 'يبقى مخفيًا بعد إعادة التحميل');
+  await page.click('#eyeBtn'); await page.waitForFunction(() => !document.documentElement.classList.contains('hide-amounts'));
   // لا صوت ولا موسيقى
   assert.equal(await page.evaluate(() => document.querySelectorAll('audio, video').length), 0);
   const src = fs.readFileSync(path.join(APP, 'js/ui-studio.js'), 'utf8');
@@ -1983,7 +1985,7 @@ test('4.1 التحديث من 4.0.0 مع القفل: «تحديث الآن»، �
   assert.equal(d.schema, old.schema);
   assert.equal(await balanceOf(page, 'بنك-400'), 2425);
   const cache = await page.evaluate(async () => (await caches.keys()).join(','));
-  assert.match(cache, /4\.8\.0/);
+  assert.match(cache, /4\.9\.0/);
   await page.evaluate(() => (location.hash = '#/home')); await page.waitForSelector('#v-home.active');
   assert.match(await page.locator('#v-home').innerText(), /لقطة اليوم/);
   const raw = await page.evaluate(() => localStorage.getItem('folosi_v2') || '');
@@ -2301,6 +2303,38 @@ test('4.8 الملاحظات الستة: بطاقة الرئيسية، تقري�
   await page.click('#searchBtn'); await page.waitForSelector('#v-search.active');
   assert.equal(await page.locator('#srK').isVisible(), false);
   await page.click('#srMore > summary'); assert.equal(await page.locator('#srK').isVisible(), true);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+
+// ================= 4.9: العين العامة، دائرة الألوان، ترتيب الرئيسية =================
+test('4.9 الرئيسية الكلاسيكية: الاختصارات تحت الرصيد، وتغيير الواجهة في الأسفل، والعين تخفي الأرقام في كل الشاشات، واللون المخصص يبقى', async () => {
+  const { ctx, page } = await newApp({ studio: false });
+  await addAccount(page, 'بنك-خصوصية', 1234);
+  await classicHome(page);
+  const order = await page.evaluate(() => { const h = document.querySelector('#v-home .hero'), s = document.querySelector('#v-home .shortcuts'), w = document.querySelector('#v-home .hs-switch'); return { shortcutsAfterHero: !!(h.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING), switchAfterShortcuts: !!(s.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
+  assert.deepEqual(order, { shortcutsAfterHero: true, switchAfterShortcuts: true });
+  await page.click('#eyeBtn');
+  assert.equal(await page.locator('#v-home .hero .num').first().evaluate((e) => getComputedStyle(e).filter.includes('blur')), true);
+  await page.evaluate(() => (location.hash = '#/accounts'));
+  await page.waitForSelector('#v-accounts .num');
+  assert.equal(await page.locator('#v-accounts .num').first().evaluate((e) => getComputedStyle(e).filter.includes('blur')), true, 'يخفي في بقية الشاشات أيضًا');
+  await page.click('#eyeBtn');
+  // سقف الصفحة: مسافة علوية كافية
+  assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingTop) >= 26));
+  // دائرة الألوان
+  await page.evaluate(() => (location.hash = '#/settings'));
+  await page.waitForSelector('#accentWheel');
+  await page.locator('#accentWheel').evaluate((e) => { e.value = '#d6336c'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  const read = () => page.evaluate(() => ({ a: document.documentElement.dataset.accent, c: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() }));
+  assert.deepEqual(await read(), { a: 'custom', c: '#d6336c' });
+  await page.reload(); await ready(page);
+  assert.deepEqual(await read(), { a: 'custom', c: '#d6336c' }, 'يبقى بعد إعادة التحميل');
+  await page.evaluate(() => (location.hash = '#/settings'));
+  await page.click('#accentSw [data-accent="green"]');
+  assert.equal((await read()).a, 'green');
+  assert.equal(await page.evaluate(() => localStorage.getItem('folosi_ui_accent_custom_v1')), null);
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

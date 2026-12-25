@@ -285,9 +285,7 @@ function renderHome() {
   const curs = new Set(d.accounts.map((a) => a.currency));
   const sc = shortcutList();
   const due = dueSoon();
-  $('v-home').innerHTML = `${CTX.homeSwitcher || ''}
-    <div class="row-head"><small>اختصاراتك</small><button class="link-btn" data-action="edit-shortcuts">تخصيص</button></div>
-    <div class="shortcuts">${sc.map((k) => `<button class="shortcut" data-shortcut="${k}"><span class="ico">${icon(SHORTCUTS[k][0])}</span><span>${SHORTCUTS[k][1]}</span></button>`).join('') || '<small class="muted">لا توجد اختصارات — اضغط تخصيص</small>'}</div>
+  $('v-home').innerHTML = `
     <div class="card hero hero-btn" role="button" tabindex="0" data-nav-to="detail/balances" aria-label="تفاصيل الأرصدة">
       <small>الرصيد الإجمالي — كل الحسابات</small>
       <div class="big"><span class="num">${tot.total < 0 ? '-' : ''}${nf(cur).format(Math.abs(tot.total))}</span><span class="cur">${esc(sym(cur))}</span></div>
@@ -295,6 +293,8 @@ function renderHome() {
       <small>${countLabel(d.accounts.filter((a) => !a.archived).length)}${curs.size > 1 ? ` · ${curs.size} عملات محوّلة إلى ${esc(curName(cur))} بالسعر الحالي` : ''} · اضغط للتفاصيل</small>
     </div>
     ${missingNote(tot.missing)}
+    <div class="row-head"><small>اختصاراتك</small><button class="link-btn" data-action="edit-shortcuts">تخصيص</button></div>
+    <div class="shortcuts">${sc.map((k) => `<button class="shortcut" data-shortcut="${k}"><span class="ico">${icon(SHORTCUTS[k][0])}</span><span>${SHORTCUTS[k][1]}</span></button>`).join('') || '<small class="muted">لا توجد اختصارات — اضغط تخصيص</small>'}</div>
     ${(() => { const w = d.wealth, has = w && (w.gold.lots.length || w.trades.length || w.investments.length); if (!has) return ''; const n = Wm.netWorth(d, S.rates); return `<button class="card nw-card" data-nav-to="wealth"><small>${n.partial ? 'صافي الثروة — جزئي' : 'صافي الثروة — ثروتي'}</small><div class="v">${money(n.net, cur)}</div><small>${n.partial ? 'لا يشمل أصولًا غير مقيّمة' + (n.gold.grams > 0 && !n.gold.valuation ? ` (ذهب ${+n.gold.grams.toFixed(3)} غ)` : '') : 'السيولة + الذهب المقيّم + الاستثمارات + المستحقات − الديون'}</small></button>`; })()}
     <div class="stats">
       <button class="stat" data-nav-to="detail/income"><small>دخل الشهر</small><div class="v good">${money(sum.income, cur)}</div></button>
@@ -305,7 +305,8 @@ function renderHome() {
     ${due.length ? `<div class="card"><div class="card-head"><h3>يحتاج انتباهك</h3></div><ul class="list">${due.join('')}</ul></div>` : ''}
     <div class="card"><div class="card-head"><h3>آخر العمليات</h3><button class="link-btn" data-nav-to="history">عرض الكل</button></div>
       ${entriesList(allEntries().slice(0, 6), { groups: false }) || `<div class="empty">لا توجد عمليات بعد.<br><button class="btn primary" style="margin-top:12px" data-action="quick-add">أضف أول عملية</button></div>`}
-    </div>`;
+    </div>
+    ${CTX.homeSwitcher || ''}`;
 }
 function dueSoon() {
   const d = S.data, t = C.today(), soon = C.dateStr(new Date(Date.now() + 7 * 864e5)), out = [];
@@ -1074,7 +1075,7 @@ function renderSettings() {
   $('v-settings').innerHTML = `${head('الإعدادات')}
     <nav class="set-nav" aria-label="أقسام الإعدادات">${[['set-look', 'المظهر'], ['set-cur', 'العملة'], ['set-lock', 'القفل'], ['set-backup', 'النسخ'], ['set-adv', 'متقدم']].map(([i, l]) => `<button class="set-chip" data-jump="${i}">${l}</button>`).join('')}</nav>
     <div class="card" id="set-look"><h3>المظهر</h3><label for="themeSel">طريقة العرض</label><select id="themeSel"><option value="system">تلقائي — حسب الجهاز</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
-      <label>لون التطبيق</label><div class="set-swatches" id="accentSw" role="group" aria-label="لون التطبيق">${[['', 'أزرق', '#1f6fe5'], ['green', 'أخضر هادئ', '#0f8a5f'], ['violet', 'بنفسجي', '#6a4fd6'], ['gold', 'ذهبي', '#a8741a'], ['slate', 'رمادي أنيق', '#3c4a5e']].map(([k, l, c]) => `<button type="button" class="set-sw" data-accent="${k}" style="background:${c}" aria-label="${l}" aria-pressed="${(Store.lsGet('folosi_ui_accent_v1') || '') === k}"></button>`).join('')}</div>
+      <label>لون التطبيق</label><div class="set-swatches" id="accentSw" role="group" aria-label="لون التطبيق">${[['', 'أزرق', '#1f6fe5'], ['green', 'أخضر هادئ', '#0f8a5f'], ['violet', 'بنفسجي', '#6a4fd6'], ['gold', 'ذهبي', '#a8741a'], ['slate', 'رمادي أنيق', '#3c4a5e']].map(([k, l, c]) => `<button type="button" class="set-sw" data-accent="${k}" style="background:${c}" aria-label="${l}" aria-pressed="${!Store.lsGet('folosi_ui_accent_custom_v1') && (Store.lsGet('folosi_ui_accent_v1') || '') === k}"></button>`).join('')}<span class="set-sw custom" id="accentCustom" role="button" aria-label="لون مخصص من دائرة الألوان" aria-pressed="${!!Store.lsGet('folosi_ui_accent_custom_v1')}"><input type="color" id="accentWheel" value="${esc(Store.lsGet('folosi_ui_accent_custom_v1') || '#1f6fe5')}" aria-label="اختر لونك"></span></div>
       <label for="fzSel">حجم الكتابة</label><select id="fzSel"><option value="1">عادي</option><option value="1.1">كبير</option><option value="1.2">كبير جدًا</option></select>
       <label for="fontSel">الخط</label><select id="fontSel"><option value="">فلوسي (IBM Plex العربي)</option><option value="tajawal">تجوّل (واضح وخفيف)</option><option value="system">خط الجوال (SF Arabic)</option></select>
       <div class="actions"><button class="btn small" data-action="home-style">واجهة الرئيسية</button><button class="btn small" data-action="edit-shortcuts">تخصيص الاختصارات</button><button class="btn small" data-action="categories">إدارة التصنيفات</button></div></div>
@@ -1127,7 +1128,9 @@ function renderSettings() {
   const ui = (key, val, attr) => { try { if (val) localStorage.setItem(key, val); else localStorage.removeItem(key); } catch {} const r = document.documentElement; if (attr === 'fz') { if (val && val !== '1') r.style.setProperty('--fz', val); else r.style.removeProperty('--fz'); } else if (val) r.setAttribute('data-' + attr, val); else r.removeAttribute('data-' + attr); updateThemeColor(); };
   $('fzSel').value = Store.lsGet('folosi_ui_fz_v1') || '1'; $('fzSel').onchange = (e) => ui('folosi_ui_fz_v1', e.target.value === '1' ? '' : e.target.value, 'fz');
   $('fontSel').value = Store.lsGet('folosi_ui_font_v1') || ''; $('fontSel').onchange = (e) => ui('folosi_ui_font_v1', e.target.value, 'font');
-  $('accentSw').onclick = (e) => { const b = e.target.closest('[data-accent]'); if (!b) return; ui('folosi_ui_accent_v1', b.dataset.accent, 'accent'); $('accentSw').querySelectorAll('[data-accent]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); };
+  const clearCustom = () => { try { localStorage.removeItem('folosi_ui_accent_custom_v1'); } catch {} const r = document.documentElement; ['--accent', '--accent-ink', '--accent-soft', '--hero-a', '--hero-b'].forEach((v) => r.style.removeProperty(v)); $('accentCustom').setAttribute('aria-pressed', 'false'); };
+  $('accentSw').onclick = (e) => { const b = e.target.closest('[data-accent]'); if (!b) return; clearCustom(); ui('folosi_ui_accent_v1', b.dataset.accent, 'accent'); $('accentSw').querySelectorAll('[data-accent]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); updateThemeColor(); };
+  $('accentWheel').oninput = (e) => { try { localStorage.setItem('folosi_ui_accent_custom_v1', e.target.value); localStorage.removeItem('folosi_ui_accent_v1'); } catch {} const r = document.documentElement, c = e.target.value, n = parseInt(c.slice(1), 16), L = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; r.setAttribute('data-accent', 'custom'); r.style.setProperty('--accent', c); r.style.setProperty('--accent-ink', L > 0.6 ? '#10151d' : '#ffffff'); r.style.setProperty('--accent-soft', `color-mix(in srgb, ${c} 16%, var(--surface))`); r.style.setProperty('--hero-a', `color-mix(in srgb, ${c} 70%, #000)`); r.style.setProperty('--hero-b', c); $('accentCustom').setAttribute('aria-pressed', 'true'); $('accentSw').querySelectorAll('[data-accent]').forEach((x) => x.setAttribute('aria-pressed', 'false')); };
   $('themeSel').onchange = (e) => applyTheme(e.target.value);
   $('curSel').onchange = (e) => commit((dd) => { dd.settings.displayCurrency = e.target.value; }, 'تم تغيير عملة العرض', { history: false });
   $('lockGrace') && ($('lockGrace').onchange = (e) => commit((dd) => { dd.settings.lockGrace = Number(e.target.value); }, 'تم', { history: false }));
@@ -1673,6 +1676,7 @@ document.addEventListener('click', async (e) => {
       case 'export-json': if (S.session && !(await confirmBox({ title: 'نسخة غير مشفرة', text: 'هذا الملف يمكن لأي شخص قراءته. يفضل النسخة المشفرة. هل تريد المتابعة؟', ok: 'تنزيل' }))) return; return exportPlain();
       case 'export-enc': return exportEncrypted();
       case 'backup-snooze': Store.lsSet('folosi_backup_snooze', new Date(Date.now() + 3 * 864e5).toISOString()); return renderBanners();
+      case 'eye': { const on = document.documentElement.classList.toggle('hide-amounts'); try { on ? localStorage.setItem('folosi_ui_hide_v1', '1') : localStorage.removeItem('folosi_ui_hide_v1'); } catch {} const b = $('eyeBtn'); if (b) { b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'إظهار المبالغ' : 'إخفاء المبالغ'); b.title = b.getAttribute('aria-label'); } return; }
       case 'banners-all': S.bannersAll = true; return renderBanners();
       case 'export-csv': download(`folosi-${C.today()}.csv`, C.toCSV(S.data), 'text/csv;charset=utf-8'); return;
       case 'undo-restore': return undoRestore();
